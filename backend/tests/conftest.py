@@ -13,7 +13,7 @@ from app.main import app
 from app.models.clinic import Clinic
 from app.models.user import User, UserRole
 from app.models.patient import Patient
-from app.core.security import sifre_hashle, erisim_tokeni_olustur
+from app.core.security import sifre_hashle
 
 # Test veritabanı için StaticPool ile SQLite bellek içi (in-memory) veritabanı kullanılır
 SQLALCHEMY_TEST_DATABASE_URL = "sqlite:///:memory:"
@@ -106,8 +106,14 @@ def ornek_kullanicilar(test_db, ornek_klinikler):
         password_hash=sifre_hashle("Sifre123!"),
         role=UserRole.PATIENT,
     )
+    admin_b_user = User(
+        clinic_id=klinik_b.id,
+        email="admin_b@klinikb.com",
+        password_hash=sifre_hashle("Sifre123!"),
+        role=UserRole.ADMIN,
+    )
 
-    test_db.add_all([hasta_a_user, staff_a_user, admin_a_user, hasta_b_user])
+    test_db.add_all([hasta_a_user, staff_a_user, admin_a_user, hasta_b_user, admin_b_user])
     test_db.flush()
 
     hasta_a_profili = Patient(
@@ -134,6 +140,7 @@ def ornek_kullanicilar(test_db, ornek_klinikler):
         "staff_a": staff_a_user,
         "admin_a": admin_a_user,
         "hasta_b": hasta_b_user,
+        "admin_b": admin_b_user,
         "hasta_a_profili": hasta_a_profili,
         "hasta_b_profili": hasta_b_profili,
     }
