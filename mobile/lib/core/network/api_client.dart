@@ -1,0 +1,130 @@
+import 'package:dio/dio.dart';
+import '../config/app_config.dart';
+import '../storage/token_storage.dart';
+
+class ApiClient {
+  late final Dio dio;
+
+  ApiClient() {
+    dio = Dio(
+      BaseOptions(
+        baseUrl: AppConfig.apiBaseUrl,
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 10),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+      ),
+    );
+
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          final token = await TokenStorage.getToken();
+          if (token != null && token.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $token';
+          }
+          return handler.next(options);
+        },
+        onError: (DioException e, handler) {
+          // 401 Unauthorized handling
+          if (e.response?.statusCode == 401) {
+            TokenStorage.clearAll();
+          }
+          return handler.next(e);
+        },
+      ),
+    );
+  }
+
+  // --- Auth Endpoints ---
+  Future<Response> login(String email, String password) async {
+    return await dio.post(
+      '/auth/login',
+      data: {'email': email, 'password': password},
+    );
+  }
+
+  Future<Response> registerPatient({
+    required String firstName,
+    required String lastName,
+    required String phone,
+    required String email,
+    required String password,
+    int clinicId = AppConfig.defaultClinicId,
+  }) async {
+    return await dio.post(
+      '/auth/register/patient',
+      data: {
+        'clinic_id': clinicId,
+        'first_name': firstName,
+        'last_name': lastName,
+        'phone': phone,
+        'email': email,
+        'password': password,
+      },
+    );
+  }
+
+  Future<Response> getMe() async {
+    return await dio.get('/auth/me');
+  }
+
+  // --- Public Clinic Endpoints ---
+  Future<Response> getDoctors(int clinicId) async {
+    return await dio.get('/clinics/$clinicId/doctors');
+  }
+
+  Future<Response> getServices(int clinicId) async {
+    return await dio.get('/clinics/$clinicId/services');
+  }
+
+  Future<Response> getAvailability({
+    required int clinicId,
+    required int doctorId,
+    required int serviceId,
+    required String date,
+  }) async {
+    return await dio.get(
+      '/clinics/$clinicId/availability',
+      queryParameters: {
+        'doctor_id': doctorId,
+        'service_id': serviceId,
+        'date': date,
+      },
+    );
+  }
+
+  // --- Appointment Endpoints ---
+  Future<Response> createAppointment({
+    required int clinicId,
+    required int doctorId,
+    required int serviceId,
+    required String startDatetime,
+    String? notes,
+  }) async {
+    return await dio.post(
+      '/appointments',
+      data: {
+        'clinic_id': clinicId,
+        'doctor_id': doctorId,
+        'service_id': serviceId,
+        'start_datetime': startDatetime,
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      },
+    );
+  }
+
+  Future<Response> getMyAppointments() async {
+    return await dio.get('/appointments/me');
+  }
+
+  Future<Response> getAppointmentDetail(int appointmentId) async {
+    return await dio.get('/appointments/$appointmentId');
+  }
+
+  Future<Response> cancelAppointment(int appointmentId) async {
+    return await dio.post('/appointments/$appointmentId/cancel');
+  }
+}
