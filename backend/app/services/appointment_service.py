@@ -1,0 +1,299 @@
+"""
+Randevu Oluşturma, Listeleme ve İptal Etme İş Mantığı Servisi.
+
+Bu modül hasta randevu alma, randevu sorgulama ve iptal etme süreçlerini yönetir.
+Veritabanı düzeyinde atomik kilitleme (FOR UPDATE) kullanarak eşzamanlı isteklerde
+çift rezerve (double booking) durumunu 409 Conflict ile kesin olarak engeller.
+"""
+
+from datetime import datetime, timedelta, timezone
+from typing import List, Optional
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, DBAPIError
+from fastapi import HTTPException, status
+
+from app.models.clinic import Clinic
+from app.models.doctor import Doctor
+from app.models.service import Service
+from app.models.patient import Patient
+from app.models.user import User, UserRole
+from app.models.schedule import DoctorSchedule, DoctorTimeOff
+from app.models.appointment import Appointment, AppointmentStatus
+from app.schemas.appointment import RandevuOlusturIstegi
+
+
+def hasta_profilini_getir(db: Session, kullanici: User) -> Patient:
+    """
+    Geçerli kullanıcının hasta profilini getirir.
+    Hasta profili bulunamazsa 404 hatası fırlatır.
+    """
+    if kullanici.patient_profile:
+        return kullanici.patient_profile
+
+    hasta = db.query(Patient).filter(Patient.user_id == kullanici.id).first()
+    if not hasta:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Kullanıcıya ait hasta profili bulunamadı.",
+        )
+    return hasta
+
+
+def randevu_olustur(
+    db: Session, kullanici: User, randevu_veri: RandevuOlusturIstegi
+) -> Appointment:
+    """
+    Yeni bir randevu oluşturur.
+    
+    ÇİFT REZERVE (DOUBLE BOOKING) ÖNLEME STRATEJİSİ:
+    -------------------------------------------------
+    Eşzamanlı (concurrent) isteklerin aynı doktora aynı saat dilimi için randevu
+    oluşturmasını önlemek amacıyla veritabanı işlem seviyesinde (transaction level)
+    doktor kaydı üzerinde `with_for_update()` satır kilidi (row lock) kullanılır.
+    
+    Kilit altındayken çakışan randevu sayısı sorgulanır. Çakışma tespiti halinde
+    işlem derhal durdurularak 409 Conflict yanıtı döndürülür.
+    """
+    # 1. Kullanıcının hasta olduğunu ve hasta profilini doğrula
+    if kullanici.role != UserRole.PATIENT:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Randevu sadece hastalar tarafından oluşturulabilir.",
+        )
+    hasta = hasta_profilini_getir(db, kullanici)
+
+    # Multi-tenant kontrolü: Hastanın bağlı olduğu klinik ile isteğin kliniği aynı olmalıdır
+    if hasta.clinic_id != randevu_veri.clinic_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Farklı bir kliniğe ait randevu oluşturamazsınız.",
+        )
+
+    # 2. Kliniği doğrula
+    klinik = (
+        db.query(Clinic)
+        .filter(Clinic.id == randevu_veri.clinic_id, Clinic.is_active == True)
+        .first()
+    )
+    if not klinik:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Klinik bulunamadı veya pasif durumda.",
+        )
+
+    # 3. Hizmeti doğrula ve süreyi sunucu tarafında hesapla
+    hizmet = (
+        db.query(Service)
+        .filter(
+            Service.id == randevu_veri.service_id,
+            Service.clinic_id == randevu_veri.clinic_id,
+        )
+        .first()
+    )
+    if not hizmet:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Hizmet bulunamadı veya bu kliniğe ait değil.",
+        )
+    if not hizmet.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seçilen hizmet pasif durumdadır.",
+        )
+
+    start_dt = randevu_veri.start_datetime
+    if start_dt.tzinfo is None:
+        start_dt = start_dt.replace(tzinfo=timezone.utc)
+
+    # Geçmiş zaman kontrolü
+    simdiki_zaman = datetime.now(timezone.utc)
+    if start_dt <= simdiki_zaman:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Geçmiş bir zaman dilimi için randevu alınamaz.",
+        )
+
+    end_dt = start_dt + timedelta(minutes=hizmet.duration_minutes)
+
+    try:
+        # ATOMİK İŞLEM VE SATIR KİLİTLEME (FOR UPDATE)
+        # Doktor kaydı üzerinde kilit açılarak eşzamanlı çakışmalar engellenir
+        doktor = (
+            db.query(Doctor)
+            .filter(
+                Doctor.id == randevu_veri.doctor_id,
+                Doctor.clinic_id == randevu_veri.clinic_id,
+            )
+            .with_for_update()
+            .first()
+        )
+
+        if not doktor:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Doktor bulunamadı veya bu kliniğe ait değil.",
+            )
+        if not doktor.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Seçilen doktor pasif durumdadır.",
+            )
+
+        # Doktor - Hizmet eşleşmesi kontrolü
+        if hizmet not in doktor.services:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Seçilen doktor bu hizmeti vermemektedir.",
+            )
+
+        # Haftalık çalışma saati içinde mi kontrol et
+        haftanin_gunu = start_dt.weekday()
+        start_time_val = start_dt.time()
+        end_time_val = end_dt.time()
+
+        calisma_planlari = (
+            db.query(DoctorSchedule)
+            .filter(
+                DoctorSchedule.doctor_id == doktor.id,
+                DoctorSchedule.clinic_id == randevu_veri.clinic_id,
+                DoctorSchedule.day_of_week == haftanin_gunu,
+                DoctorSchedule.is_active == True,
+            )
+            .all()
+        )
+
+        plan_uygun = False
+        for plan in calisma_planlari:
+            if plan.start_time <= start_time_val and plan.end_time >= end_time_val:
+                plan_uygun = True
+                break
+
+        if not plan_uygun:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Seçilen randevu saati doktorun çalışma saatleri dışında kalmaktadır.",
+            )
+
+        # Doktor izin kontrolü
+        izin_var_mi = (
+            db.query(DoctorTimeOff)
+            .filter(
+                DoctorTimeOff.doctor_id == doktor.id,
+                DoctorTimeOff.clinic_id == randevu_veri.clinic_id,
+                DoctorTimeOff.start_datetime < end_dt,
+                DoctorTimeOff.end_datetime > start_dt,
+            )
+            .first()
+        )
+        if izin_var_mi:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Doktor seçilen tarih ve saat diliminde izindedir.",
+            )
+
+        # KİLİT ALTINDA ÇAKIŞAN RANDEVU KONTROLÜ
+        cakisan_randevu_sayisi = (
+            db.query(Appointment)
+            .filter(
+                Appointment.doctor_id == doktor.id,
+                Appointment.clinic_id == randevu_veri.clinic_id,
+                Appointment.status != AppointmentStatus.CANCELLED,
+                Appointment.start_datetime < end_dt,
+                Appointment.end_datetime > start_dt,
+            )
+            .with_for_update()
+            .count()
+        )
+
+        if cakisan_randevu_sayisi > 0:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Seçilen randevu saati dolu veya çakışan başka bir randevu bulunmaktadır.",
+            )
+
+        # Randevuyu kaydet
+        yeni_randevu = Appointment(
+            clinic_id=randevu_veri.clinic_id,
+            patient_id=hasta.id,
+            doctor_id=doktor.id,
+            service_id=hizmet.id,
+            start_datetime=start_dt,
+            end_datetime=end_dt,
+            status=AppointmentStatus.PENDING,
+            notes=randevu_veri.notes,
+        )
+        db.add(yeni_randevu)
+        db.commit()
+        db.refresh(yeni_randevu)
+        return yeni_randevu
+
+    except (IntegrityError, DBAPIError) as e:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Randevu çakışması veya veri tabanı çakışma hatası oluştu.",
+        ) from e
+
+
+def randevularimi_getir(db: Session, kullanici: User) -> List[Appointment]:
+    """
+    Oturum açmış hastanın kendi randevularını listeler.
+    """
+    hasta = hasta_profilini_getir(db, kullanici)
+    return (
+        db.query(Appointment)
+        .filter(Appointment.patient_id == hasta.id)
+        .order_by(Appointment.start_datetime.desc())
+        .all()
+    )
+
+
+def randevu_detayini_getir(
+    db: Session, kullanici: User, randevu_id: int
+) -> Appointment:
+    """
+    Randevu detaylarını getirir.
+    Hasta rolündeki kullanıcı sadece kendi randevusuna erişebilir.
+    Personel / Admin kullanıcıları kendi kliniğine ait randevulara erişebilir.
+    """
+    randevu = db.query(Appointment).filter(Appointment.id == randevu_id).first()
+    if not randevu:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Randevu bulunamadı.",
+        )
+
+    if kullanici.role == UserRole.PATIENT:
+        hasta = hasta_profilini_getir(db, kullanici)
+        if randevu.patient_id != hasta.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Başka bir hastanın randevu detayına erişim yetkiniz yoktur.",
+            )
+    elif kullanici.clinic_id is not None:
+        if randevu.clinic_id != kullanici.clinic_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Farklı bir kliniğe ait randevu detayına erişim yetkiniz yoktur.",
+            )
+
+    return randevu
+
+
+def randevu_iptal_et(
+    db: Session, kullanici: User, randevu_id: int
+) -> Appointment:
+    """
+    Hastanın kendi randevusunu iptal eder. Soft state change uygulanır.
+    İptal edilen randevu zaman slotlarını serbest bırakır.
+    """
+    randevu = randevu_detayini_getir(db, kullanici, randevu_id)
+
+    if randevu.status == AppointmentStatus.CANCELLED:
+        return randevu  # İdempotent iptal işlemi
+
+    randevu.status = AppointmentStatus.CANCELLED
+    randevu.cancelled_at = datetime.now(timezone.utc)
+    db.commit()
+    db.refresh(randevu)
+    return randevu
