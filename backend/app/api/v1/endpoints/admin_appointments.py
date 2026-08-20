@@ -12,7 +12,7 @@ from app.db.session import veritabani_oturumu_al
 from app.api.deps import mevcut_personel_getir
 from app.models.user import User
 from app.models.appointment import AppointmentStatus
-from app.schemas.appointment import RandevuCevabi
+from app.schemas.appointment import RandevuCevabi, RandevuDurumGuncelleIstegi
 from app.services import appointment_service
 
 router = APIRouter()
@@ -36,4 +36,23 @@ def klinik_randevularini_listele(
         tarih=date,
         doktor_id=doctor_id,
         status=status,
+    )
+
+
+@router.patch("/{appointment_id}/status", response_model=RandevuCevabi)
+def randevu_durumu_guncelle(
+    appointment_id: int,
+    durum_veri: RandevuDurumGuncelleIstegi,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_getir),
+) -> Any:
+    """
+    Yetkili klinik personeli veya yöneticisi tarafından randevu durumunu günceller.
+    Durum geçiş kuralları (State Machine) uygulanır. Geçersiz geçişlerde 409 Conflict döner.
+    """
+    return appointment_service.randevu_durumu_guncelle(
+        db=db,
+        kullanici=mevcut_personel,
+        randevu_id=appointment_id,
+        yeni_durum=durum_veri.status,
     )

@@ -38,5 +38,5 @@ def klinik_bilgisi_guncelle(
     Klinik profil detayını günceller (Sadece Admin).
     """
     return clinic_service.klinik_guncelle(
-        db=db, klinik_id=mevcut_admin.clinic_id, guncelleme_veri=guncelleme_veri
+        db=db, klinik_id=mevcut_admin.clinic_id, guncelleme_veri=guncelleme_veri, actor_user=mevcut_admin
     )

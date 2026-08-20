@@ -23,6 +23,13 @@ class RandevuOlusturIstegi(BaseModel):
     notes: Optional[str] = None
 
 
+class RandevuDurumGuncelleIstegi(BaseModel):
+    """
+    Personel veya Admin tarafından randevu durumunu güncelleme isteği.
+    """
+    status: AppointmentStatus
+
+
 class RandevuCevabi(BaseModel):
     """
     Randevu detay yanıtı.

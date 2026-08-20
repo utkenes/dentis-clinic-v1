@@ -10,6 +10,8 @@ from app.api.v1.endpoints import (
     admin_appointments,
     admin_patients,
     admin_clinic,
+    admin_audit_logs,
+    admin_dashboard,
     public_clinics,
     availability,
     appointments,
@@ -22,6 +24,8 @@ api_router.include_router(admin_services.router, prefix="/admin/services", tags=
 api_router.include_router(admin_appointments.router, prefix="/admin/appointments", tags=["Admin Appointments"])
 api_router.include_router(admin_patients.router, prefix="/admin/patients", tags=["Admin Patients"])
 api_router.include_router(admin_clinic.router, prefix="/admin/clinic", tags=["Admin Clinic"])
+api_router.include_router(admin_audit_logs.router, prefix="/admin/audit-logs", tags=["Admin Audit Logs"])
+api_router.include_router(admin_dashboard.router, prefix="/admin/dashboard", tags=["Admin Dashboard"])
 api_router.include_router(public_clinics.router, prefix="/clinics", tags=["Public Clinics"])
 api_router.include_router(availability.router, prefix="/clinics", tags=["Availability"])
 api_router.include_router(appointments.router, prefix="/appointments", tags=["Appointments"])
