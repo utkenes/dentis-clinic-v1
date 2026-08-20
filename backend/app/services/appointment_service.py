@@ -21,6 +21,15 @@ from app.models.user import User, UserRole
 from app.models.schedule import DoctorSchedule, DoctorTimeOff
 from app.models.appointment import Appointment, AppointmentStatus
 from app.schemas.appointment import RandevuOlusturIstegi
+from app.services import audit_service, notification_service
+
+ALLOWED_TRANSITIONS = {
+    AppointmentStatus.PENDING: {AppointmentStatus.CONFIRMED, AppointmentStatus.CANCELLED},
+    AppointmentStatus.CONFIRMED: {AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED, AppointmentStatus.NO_SHOW},
+    AppointmentStatus.COMPLETED: set(),
+    AppointmentStatus.CANCELLED: set(),
+    AppointmentStatus.NO_SHOW: set(),
+}
 
 
 def hasta_profilini_getir(db: Session, kullanici: User) -> Patient:
@@ -224,6 +233,35 @@ def randevu_olustur(
             notes=randevu_veri.notes,
         )
         db.add(yeni_randevu)
+        db.flush()
+
+        # Atomik Audit Kaydı
+        audit_service.log_audit(
+            db=db,
+            clinic_id=randevu_veri.clinic_id,
+            actor_user=kullanici,
+            action="APPOINTMENT_CREATE",
+            entity_type="appointment",
+            entity_id=yeni_randevu.id,
+            new_values={
+                "doctor_id": yeni_randevu.doctor_id,
+                "service_id": yeni_randevu.service_id,
+                "start_datetime": yeni_randevu.start_datetime.isoformat(),
+                "status": "PENDING",
+            },
+        )
+
+        # Bildirim Kaydı
+        notification_service.bildirim_olustur(
+            db=db,
+            clinic_id=randevu_veri.clinic_id,
+            user_id=kullanici.id,
+            title="Randevu Oluşturuldu",
+            body="Randevu talebiniz başarıyla alındı.",
+            appointment_id=yeni_randevu.id,
+            event_key="APPOINTMENT_CREATED",
+        )
+
         db.commit()
         db.refresh(yeni_randevu)
         return yeni_randevu
@@ -293,8 +331,122 @@ def randevu_iptal_et(
     if randevu.status == AppointmentStatus.CANCELLED:
         return randevu  # İdempotent iptal işlemi
 
+    # Geçiş kontrolü
+    if AppointmentStatus.CANCELLED not in ALLOWED_TRANSITIONS.get(randevu.status, set()):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Mevcut durumdaki ({randevu.status.value}) randevu iptal edilemez.",
+        )
+
+    eski_durum = randevu.status
     randevu.status = AppointmentStatus.CANCELLED
     randevu.cancelled_at = datetime.now(timezone.utc)
+
+    # Atomik Audit Kaydı
+    audit_service.log_audit(
+        db=db,
+        clinic_id=randevu.clinic_id,
+        actor_user=kullanici,
+        action="APPOINTMENT_CANCEL",
+        entity_type="appointment",
+        entity_id=randevu.id,
+        old_values={"status": eski_durum.value},
+        new_values={"status": "CANCELLED"},
+    )
+
+    # Bildirim
+    notification_service.bildirim_olustur(
+        db=db,
+        clinic_id=randevu.clinic_id,
+        user_id=kullanici.id,
+        title="Randevu İptal Edildi",
+        body="Randevunuz başarıyla iptal edilmiştir.",
+        appointment_id=randevu.id,
+        event_key="APPOINTMENT_CANCELLED",
+    )
+
+    db.commit()
+    db.refresh(randevu)
+    return randevu
+
+
+def randevu_durumu_guncelle(
+    db: Session, kullanici: User, randevu_id: int, yeni_durum: AppointmentStatus
+) -> Appointment:
+    """
+    Yönetici (ADMIN) veya Klinik Personeli (STAFF) tarafından randevu durumunu günceller.
+    Durum geçiş makinesi kuralları (State Machine) kesin olarak uygulanır.
+    Geçersiz durum geçişlerinde 409 Conflict hatası fırlatılır.
+    """
+    if kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Randevu durumunu değiştirme yetkiniz bulunmamaktadır.",
+        )
+
+    randevu = db.query(Appointment).filter(Appointment.id == randevu_id).first()
+    if not randevu:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Randevu bulunamadı.",
+        )
+
+    # Multi-tenant izolasyonu
+    if kullanici.clinic_id != randevu.clinic_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Farklı bir kliniğe ait randevunun durumunu değiştiremezsiniz.",
+        )
+
+    eski_durum = randevu.status
+
+    if yeni_durum == eski_durum:
+        return randevu  # Idempotent
+
+    allowed = ALLOWED_TRANSITIONS.get(eski_durum, set())
+    if yeni_durum not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Geçersiz durum geçişi: '{eski_durum.value}' -> '{yeni_durum.value}'.",
+        )
+
+    randevu.status = yeni_durum
+    if yeni_durum == AppointmentStatus.CANCELLED:
+        randevu.cancelled_at = datetime.now(timezone.utc)
+
+    # Atomik Audit Kaydı (Aynı DB Transaction)
+    audit_service.log_audit(
+        db=db,
+        clinic_id=randevu.clinic_id,
+        actor_user=kullanici,
+        action="APPOINTMENT_STATUS_UPDATE",
+        entity_type="appointment",
+        entity_id=randevu.id,
+        old_values={"status": eski_durum.value},
+        new_values={"status": yeni_durum.value},
+    )
+
+    # Hastaya bildirim oluştur
+    hasta = db.query(Patient).filter(Patient.id == randevu.patient_id).first()
+    if hasta and hasta.user_id:
+        title_map = {
+            AppointmentStatus.CONFIRMED: "Randevunuz Onaylandı",
+            AppointmentStatus.COMPLETED: "Randevunuz Tamamlandı",
+            AppointmentStatus.CANCELLED: "Randevunuz İptal Edildi",
+            AppointmentStatus.NO_SHOW: "Randevunuza Gelinmedi",
+        }
+        title = title_map.get(yeni_durum, "Randevu Durumu Güncellendi")
+        body = f"Diş randevunuzun yeni durumu: {yeni_durum.value}"
+        notification_service.bildirim_olustur(
+            db=db,
+            clinic_id=randevu.clinic_id,
+            user_id=hasta.user_id,
+            title=title,
+            body=body,
+            appointment_id=randevu.id,
+            event_key=f"APPOINTMENT_{yeni_durum.value}",
+        )
+
     db.commit()
     db.refresh(randevu)
     return randevu

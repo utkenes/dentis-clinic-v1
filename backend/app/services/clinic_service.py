@@ -17,9 +17,11 @@ from app.models.schedule import DoctorSchedule, DoctorTimeOff
 from app.models.patient import Patient
 from app.models.clinic import Clinic
 from app.models.appointment import Appointment
+from app.models.user import User
 from app.schemas.doctor import DoktorOlusturIstegi, DoktorGuncelleIstegi
 from app.schemas.service import HizmetOlusturIstegi, HizmetGuncelleIstegi
 from app.schemas.clinic import ClinicUpdate
+from app.services import audit_service
 from app.schemas.schedule import (
     CalismaPlaniOlusturIstegi,
     IzinDonemiOlusturIstegi,
@@ -65,7 +67,7 @@ def doktor_getir(
 
 
 def doktor_olustur(
-    db: Session, klinik_id: int, doktor_veri: DoktorOlusturIstegi
+    db: Session, klinik_id: int, doktor_veri: DoktorOlusturIstegi, actor_user: Optional[User] = None
 ) -> Doctor:
     """
     Yeni bir doktor ekler. Klinik_id doğrulanmış oturumdan alınır.
@@ -80,34 +82,70 @@ def doktor_olustur(
         is_active=True,
     )
     db.add(yeni_doktor)
+    db.flush()
+
+    audit_service.log_audit(
+        db=db,
+        clinic_id=klinik_id,
+        actor_user=actor_user,
+        action="DOCTOR_CREATE",
+        entity_type="doctor",
+        entity_id=yeni_doktor.id,
+        new_values={"first_name": yeni_doktor.first_name, "last_name": yeni_doktor.last_name, "specialty": yeni_doktor.specialty},
+    )
+
     db.commit()
     db.refresh(yeni_doktor)
     return yeni_doktor
 
 
 def doktor_guncelle(
-    db: Session, klinik_id: int, doktor_id: int, guncelleme_veri: DoktorGuncelleIstegi
+    db: Session, klinik_id: int, doktor_id: int, guncelleme_veri: DoktorGuncelleIstegi, actor_user: Optional[User] = None
 ) -> Doctor:
     """
     Var olan bir doktorun bilgilerini günceller.
     """
     doktor = doktor_getir(db, klinik_id=klinik_id, doktor_id=doktor_id)
-    veriler = guncelleme_veri.model_dump(exclude_unset=True)
+    eski_veriler = {"first_name": doktor.first_name, "last_name": doktor.last_name, "specialty": doktor.specialty, "is_active": doktor.is_active}
 
+    veriler = guncelleme_veri.model_dump(exclude_unset=True)
     for anahtar, deger in veriler.items():
         setattr(doktor, anahtar, deger)
+
+    audit_service.log_audit(
+        db=db,
+        clinic_id=klinik_id,
+        actor_user=actor_user,
+        action="DOCTOR_UPDATE",
+        entity_type="doctor",
+        entity_id=doktor.id,
+        old_values=eski_veriler,
+        new_values=veriler,
+    )
 
     db.commit()
     db.refresh(doktor)
     return doktor
 
 
-def doktor_pasife_al(db: Session, klinik_id: int, doktor_id: int) -> Doctor:
+def doktor_pasife_al(db: Session, klinik_id: int, doktor_id: int, actor_user: Optional[User] = None) -> Doctor:
     """
     Doktoru pasife alır (soft delete).
     """
     doktor = doktor_getir(db, klinik_id=klinik_id, doktor_id=doktor_id)
     doktor.is_active = False
+
+    audit_service.log_audit(
+        db=db,
+        clinic_id=klinik_id,
+        actor_user=actor_user,
+        action="DOCTOR_DEACTIVATE",
+        entity_type="doctor",
+        entity_id=doktor.id,
+        old_values={"is_active": True},
+        new_values={"is_active": False},
+    )
+
     db.commit()
     db.refresh(doktor)
     return doktor
@@ -485,7 +523,7 @@ def klinik_getir(db: Session, klinik_id: int) -> Clinic:
     return klinik
 
 
-def klinik_guncelle(db: Session, klinik_id: int, guncelleme_veri: ClinicUpdate) -> Clinic:
+def klinik_guncelle(db: Session, klinik_id: int, guncelleme_veri: ClinicUpdate, actor_user: Optional[User] = None) -> Clinic:
     """
     Klinik profil bilgilerini günceller (Sadece Admin yetkisi ile).
     """
@@ -496,10 +534,30 @@ def klinik_guncelle(db: Session, klinik_id: int, guncelleme_veri: ClinicUpdate) 
             detail="Klinik bulunamadı.",
         )
 
+    eski_veriler = {
+        "name": klinik.name,
+        "phone": klinik.phone,
+        "email": klinik.email,
+        "address": klinik.address,
+        "logo_url": klinik.logo_url,
+        "primary_color": klinik.primary_color,
+    }
+
     veriler = guncelleme_veri.model_dump(exclude_unset=True)
     for anahtar, deger in veriler.items():
         if deger is not None:
             setattr(klinik, anahtar, deger)
+
+    audit_service.log_audit(
+        db=db,
+        clinic_id=klinik_id,
+        actor_user=actor_user,
+        action="CLINIC_UPDATE",
+        entity_type="clinic",
+        entity_id=klinik.id,
+        old_values=eski_veriler,
+        new_values=veriler,
+    )
 
     db.commit()
     db.refresh(klinik)
