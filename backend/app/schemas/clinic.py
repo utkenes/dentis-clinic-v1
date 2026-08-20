@@ -23,3 +23,12 @@ class ClinicResponse(ClinicBase):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ClinicUpdate(BaseModel):
+    name: Optional[str] = None
+    logo_url: Optional[str] = None
+    primary_color: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    address: Optional[str] = None

@@ -7,6 +7,9 @@ from app.api.v1.endpoints import (
     auth,
     admin_doctors,
     admin_services,
+    admin_appointments,
+    admin_patients,
+    admin_clinic,
     public_clinics,
     availability,
     appointments,
@@ -16,6 +19,9 @@ api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
 api_router.include_router(admin_doctors.router, prefix="/admin/doctors", tags=["Admin Doctors"])
 api_router.include_router(admin_services.router, prefix="/admin/services", tags=["Admin Services"])
+api_router.include_router(admin_appointments.router, prefix="/admin/appointments", tags=["Admin Appointments"])
+api_router.include_router(admin_patients.router, prefix="/admin/patients", tags=["Admin Patients"])
+api_router.include_router(admin_clinic.router, prefix="/admin/clinic", tags=["Admin Clinic"])
 api_router.include_router(public_clinics.router, prefix="/clinics", tags=["Public Clinics"])
 api_router.include_router(availability.router, prefix="/clinics", tags=["Availability"])
 api_router.include_router(appointments.router, prefix="/appointments", tags=["Appointments"])

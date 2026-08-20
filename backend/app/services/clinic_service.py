@@ -7,14 +7,19 @@ doktor-hizmet eşleştirmelerinin, çalışma planlarının ve izinlerinin yöne
 
 from typing import List, Optional
 from datetime import time, datetime
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from app.models.doctor import Doctor, doctor_services
 from app.models.service import Service
 from app.models.schedule import DoctorSchedule, DoctorTimeOff
+from app.models.patient import Patient
+from app.models.clinic import Clinic
+from app.models.appointment import Appointment
 from app.schemas.doctor import DoktorOlusturIstegi, DoktorGuncelleIstegi
 from app.schemas.service import HizmetOlusturIstegi, HizmetGuncelleIstegi
+from app.schemas.clinic import ClinicUpdate
 from app.schemas.schedule import (
     CalismaPlaniOlusturIstegi,
     IzinDonemiOlusturIstegi,
@@ -431,7 +436,7 @@ def izin_donemi_guncelle(
 
 def izin_donemi_sil(db: Session, klinik_id: int, time_off_id: int) -> None:
     """
-    İzin dönemi kaydını siler.
+    İzin dönemini siler.
     """
     izin = (
         db.query(DoctorTimeOff)
@@ -445,3 +450,57 @@ def izin_donemi_sil(db: Session, klinik_id: int, time_off_id: int) -> None:
         )
     db.delete(izin)
     db.commit()
+
+
+# ==========================================
+# 5. HASTA VE KLİNİK PROFİLİ YÖNETİMİ
+# ==========================================
+
+def klinik_hastalarini_getir(db: Session, klinik_id: int) -> List[Patient]:
+    """
+    Kliniğe ait hastaları randevu sayıları ile birlikte listeler.
+    Multi-tenant izolasyonu: Sadece belirtilen klinik_id'ye ait hastalar döner.
+    """
+    hastalar = db.query(Patient).filter(Patient.clinic_id == klinik_id).order_by(Patient.id.desc()).all()
+    for hasta in hastalar:
+        sayi = (
+            db.query(func.count(Appointment.id))
+            .filter(Appointment.patient_id == hasta.id, Appointment.clinic_id == klinik_id)
+            .scalar()
+        )
+        setattr(hasta, "appointment_count", sayi or 0)
+    return hastalar
+
+
+def klinik_getir(db: Session, klinik_id: int) -> Clinic:
+    """
+    Klinik profil detayını getirir.
+    """
+    klinik = db.query(Clinic).filter(Clinic.id == klinik_id).first()
+    if not klinik:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Klinik bulunamadı.",
+        )
+    return klinik
+
+
+def klinik_guncelle(db: Session, klinik_id: int, guncelleme_veri: ClinicUpdate) -> Clinic:
+    """
+    Klinik profil bilgilerini günceller (Sadece Admin yetkisi ile).
+    """
+    klinik = db.query(Clinic).filter(Clinic.id == klinik_id).first()
+    if not klinik:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Klinik bulunamadı.",
+        )
+
+    veriler = guncelleme_veri.model_dump(exclude_unset=True)
+    for anahtar, deger in veriler.items():
+        if deger is not None:
+            setattr(klinik, anahtar, deger)
+
+    db.commit()
+    db.refresh(klinik)
+    return klinik

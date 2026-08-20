@@ -8,6 +8,7 @@ Veritabanı düzeyinde atomik kilitleme (FOR UPDATE) kullanarak eşzamanlı iste
 
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError, DBAPIError
 from fastapi import HTTPException, status
@@ -297,3 +298,33 @@ def randevu_iptal_et(
     db.commit()
     db.refresh(randevu)
     return randevu
+
+
+def klinik_randevularini_getir(
+    db: Session,
+    klinik_id: int,
+    tarih: Optional[str] = None,
+    doktor_id: Optional[int] = None,
+    status: Optional[AppointmentStatus] = None,
+) -> List[Appointment]:
+    """
+    Kliniğe ait randevuları filtre parametreleri ile listeler (Personel / Admin).
+    Multi-tenant izolasyonu: Sadece belirtilen klinik_id'ye ait randevular döner.
+    """
+    query = db.query(Appointment).filter(Appointment.clinic_id == klinik_id)
+
+    if tarih:
+        # tarih dizesi "YYYY-MM-DD" formatında olabilir
+        try:
+            secilen_tarih = datetime.strptime(tarih, "%Y-%m-%d").date()
+            query = query.filter(func.date(Appointment.start_datetime) == secilen_tarih)
+        except ValueError:
+            pass
+
+    if doktor_id:
+        query = query.filter(Appointment.doctor_id == doktor_id)
+
+    if status:
+        query = query.filter(Appointment.status == status)
+
+    return query.order_by(Appointment.start_datetime.desc()).all()
