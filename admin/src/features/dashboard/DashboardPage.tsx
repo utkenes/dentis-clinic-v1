@@ -2,9 +2,7 @@ import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Calendar, Stethoscope, Briefcase, Users, ArrowRight, Clock, CheckCircle } from 'lucide-react';
-import { appointmentsApi } from '../../lib/api/appointmentsApi';
-import { doctorsApi } from '../../lib/api/doctorsApi';
-import { servicesApi } from '../../lib/api/servicesApi';
+import { dashboardApi } from '../../lib/api/dashboardApi';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Table, Column } from '../../components/ui/Table';
@@ -15,33 +13,16 @@ import { formatTime } from '../../lib/utils/formatters';
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
 
-  const { data: appointments = [], isLoading: isLoadingAppointments } = useQuery({
-    queryKey: ['appointments'],
-    queryFn: () => appointmentsApi.getAppointments(),
+  const { data: summary, isLoading: isLoadingSummary } = useQuery({
+    queryKey: ['dashboard-summary'],
+    queryFn: () => dashboardApi.getSummary(),
   });
 
-  const { data: doctors = [] } = useQuery({
-    queryKey: ['doctors'],
-    queryFn: () => doctorsApi.getDoctors(),
-  });
-
-  const { data: services = [] } = useQuery({
-    queryKey: ['services'],
-    queryFn: () => servicesApi.getServices(),
-  });
-
-  const todayStr = new Date().toISOString().split('T')[0];
-
-  const todayAppointments = appointments.filter(
-    (app) => app.start_datetime.split('T')[0] === todayStr
-  );
-
-  const upcomingAppointments = appointments.filter(
-    (app) => app.status === AppointmentStatus.CONFIRMED || app.status === AppointmentStatus.PENDING
-  );
-
-  const activeDoctors = doctors.filter((doc) => doc.is_active);
-  const activeServices = services.filter((srv) => srv.is_active);
+  const todayAppointments = summary?.today_feed || [];
+  const todayAppointmentsCount = summary?.today_appointments_count ?? 0;
+  const upcomingAppointmentsCount = summary?.upcoming_appointments_count ?? 0;
+  const activeDoctorsCount = summary?.active_doctors_count ?? 0;
+  const activeServicesCount = summary?.active_services_count ?? 0;
 
   const getStatusBadge = (status: AppointmentStatus) => {
     switch (status) {
@@ -53,6 +34,8 @@ export const DashboardPage: React.FC = () => {
         return <Badge variant="info" className="font-semibold">Tamamlandı</Badge>;
       case AppointmentStatus.CANCELLED:
         return <Badge variant="danger">İptal Edildi</Badge>;
+      case AppointmentStatus.NO_SHOW:
+        return <Badge variant="default" className="bg-purple-100 text-purple-800 border-purple-200">Gelinmedi</Badge>;
       default:
         return <Badge variant="default">{status}</Badge>;
     }
@@ -112,7 +95,7 @@ export const DashboardPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-500">Bugünkü Randevular</p>
-              <p className="text-3xl font-bold text-gray-900 mt-2">{todayAppointments.length}</p>
+              <p className="text-3xl font-bold text-gray-900 mt-2">{todayAppointmentsCount}</p>
             </div>
             <div className="p-3 bg-sky-50 text-sky-600 rounded-xl">
               <Calendar className="w-6 h-6" />
@@ -124,7 +107,7 @@ export const DashboardPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-500">Yaklaşan Randevular</p>
-              <p className="text-3xl font-bold text-gray-900 mt-2">{upcomingAppointments.length}</p>
+              <p className="text-3xl font-bold text-gray-900 mt-2">{upcomingAppointmentsCount}</p>
             </div>
             <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
               <CheckCircle className="w-6 h-6" />
@@ -136,7 +119,7 @@ export const DashboardPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-500">Aktif Doktorlar</p>
-              <p className="text-3xl font-bold text-gray-900 mt-2">{activeDoctors.length}</p>
+              <p className="text-3xl font-bold text-gray-900 mt-2">{activeDoctorsCount}</p>
             </div>
             <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
               <Stethoscope className="w-6 h-6" />
@@ -148,7 +131,7 @@ export const DashboardPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-gray-500">Aktif Hizmetler</p>
-              <p className="text-3xl font-bold text-gray-900 mt-2">{activeServices.length}</p>
+              <p className="text-3xl font-bold text-gray-900 mt-2">{activeServicesCount}</p>
             </div>
             <div className="p-3 bg-amber-50 text-amber-600 rounded-xl">
               <Briefcase className="w-6 h-6" />
@@ -170,7 +153,7 @@ export const DashboardPage: React.FC = () => {
           <Table
             columns={appointmentColumns}
             data={todayAppointments}
-            isLoading={isLoadingAppointments}
+            isLoading={isLoadingSummary}
             keyExtractor={(item) => item.id}
             emptyMessage="Bugün için planlanmış randevu bulunmuyor."
           />

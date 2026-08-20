@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Clock, Filter, Eye, User, Stethoscope, Briefcase } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Clock, Filter, Eye, User, Stethoscope, Briefcase, Check, X, CheckCircle, UserX } from 'lucide-react';
 import { appointmentsApi } from '../../lib/api/appointmentsApi';
 import { doctorsApi } from '../../lib/api/doctorsApi';
 import { Table, Column } from '../../components/ui/Table';
@@ -13,10 +13,12 @@ import { Appointment, AppointmentStatus } from '../../types';
 import { formatDate, formatTime, formatDateTime } from '../../lib/utils/formatters';
 
 export const AppointmentsPage: React.FC = () => {
+  const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('');
   const [viewAppointment, setViewAppointment] = useState<Appointment | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
 
   const { data: doctors = [] } = useQuery({
     queryKey: ['doctors'],
@@ -33,6 +35,22 @@ export const AppointmentsPage: React.FC = () => {
       }),
   });
 
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: AppointmentStatus }) =>
+      appointmentsApi.updateStatus(id, status),
+    onSuccess: (updatedApp) => {
+      queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+      setStatusError(null);
+      if (viewAppointment && viewAppointment.id === updatedApp.id) {
+        setViewAppointment(updatedApp);
+      }
+    },
+    onError: (err: any) => {
+      setStatusError(err.response?.data?.detail || 'Randevu durumu güncellenemedi.');
+    },
+  });
+
   const getStatusBadge = (status: AppointmentStatus) => {
     switch (status) {
       case AppointmentStatus.CONFIRMED:
@@ -43,6 +61,8 @@ export const AppointmentsPage: React.FC = () => {
         return <Badge variant="info">Tamamlandı</Badge>;
       case AppointmentStatus.CANCELLED:
         return <Badge variant="danger">İptal Edildi</Badge>;
+      case AppointmentStatus.NO_SHOW:
+        return <Badge variant="default" className="bg-purple-100 text-purple-800 border-purple-200">Gelinmedi</Badge>;
       default:
         return <Badge variant="default">{status}</Badge>;
     }
@@ -97,11 +117,68 @@ export const AppointmentsPage: React.FC = () => {
     },
     {
       key: 'actions',
-      header: 'İşlem',
+      header: 'İşlemler',
       render: (item) => (
-        <Button variant="ghost" size="sm" onClick={() => setViewAppointment(item)}>
-          <Eye className="w-4 h-4 mr-1 text-sky-600" /> Detay
-        </Button>
+        <div className="flex items-center gap-1.5">
+          {item.status === AppointmentStatus.PENDING && (
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => statusMutation.mutate({ id: item.id, status: AppointmentStatus.CONFIRMED })}
+                isLoading={statusMutation.isPending}
+                title="Onayla"
+              >
+                <Check className="w-3.5 h-3.5 mr-1" /> Onayla
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => statusMutation.mutate({ id: item.id, status: AppointmentStatus.CANCELLED })}
+                isLoading={statusMutation.isPending}
+                title="İptal Et"
+              >
+                <X className="w-3.5 h-3.5 mr-1" /> İptal
+              </Button>
+            </>
+          )}
+
+          {item.status === AppointmentStatus.CONFIRMED && (
+            <>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => statusMutation.mutate({ id: item.id, status: AppointmentStatus.COMPLETED })}
+                isLoading={statusMutation.isPending}
+                title="Tamamlandı İşaretle"
+              >
+                <CheckCircle className="w-3.5 h-3.5 mr-1" /> Tamamla
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => statusMutation.mutate({ id: item.id, status: AppointmentStatus.NO_SHOW })}
+                isLoading={statusMutation.isPending}
+                title="Gelinmedi İşaretle"
+              >
+                <UserX className="w-3.5 h-3.5 mr-1 text-purple-600" /> Gelinmedi
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => statusMutation.mutate({ id: item.id, status: AppointmentStatus.CANCELLED })}
+                isLoading={statusMutation.isPending}
+                title="İptal Et"
+              >
+                <X className="w-3.5 h-3.5" />
+              </Button>
+            </>
+          )}
+
+          <Button variant="ghost" size="sm" onClick={() => setViewAppointment(item)}>
+            <Eye className="w-4 h-4 text-sky-600" /> Detay
+          </Button>
+        </div>
       ),
     },
   ];
@@ -114,6 +191,13 @@ export const AppointmentsPage: React.FC = () => {
           <p className="text-gray-500 text-sm mt-1">Kliniğin tüm aktif, tamamlanan ve iptal randevu kayıtları.</p>
         </div>
       </div>
+
+      {statusError && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-sm font-medium flex items-center justify-between">
+          <span>{statusError}</span>
+          <button onClick={() => setStatusError(null)} className="text-rose-500 hover:text-rose-700 font-bold ml-2">×</button>
+        </div>
+      )}
 
       {/* Filters Bar */}
       <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">

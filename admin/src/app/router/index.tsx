@@ -9,7 +9,9 @@ import { DoctorsPage } from '../../features/doctors/DoctorsPage';
 import { ServicesPage } from '../../features/services/ServicesPage';
 import { PatientsPage } from '../../features/patients/PatientsPage';
 import { ClinicSettingsPage } from '../../features/clinic/ClinicSettingsPage';
+import { AuditLogsPage } from '../../features/audit/AuditLogsPage';
 import { Spinner } from '../../components/ui/Spinner';
+import { UserRole } from '../../types';
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, isLoading } = useAuth();
@@ -24,6 +26,24 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+
+  return <>{children}</>;
+};
+
+const AdminOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { role, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+
+  if (role !== UserRole.ADMIN) {
+    return <Navigate to="/dashboard" replace />;
   }
 
   return <>{children}</>;
@@ -48,6 +68,14 @@ export const AppRouter: React.FC = () => {
           <Route path="/doctors" element={<DoctorsPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/patients" element={<PatientsPage />} />
+          <Route
+            path="/audit-logs"
+            element={
+              <AdminOnlyRoute>
+                <AuditLogsPage />
+              </AdminOnlyRoute>
+            }
+          />
           <Route path="/clinic" element={<ClinicSettingsPage />} />
         </Route>
 

@@ -1,8 +1,9 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings } from 'lucide-react';
+import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings, Shield } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useAuth } from '../../lib/auth/AuthContext';
+import { UserRole } from '../../types';
 
 export const Sidebar: React.FC = () => {
   const { role } = useAuth();
@@ -13,6 +14,7 @@ export const Sidebar: React.FC = () => {
     { label: 'Doktorlar', path: '/doctors', icon: Stethoscope },
     { label: 'Hizmetler', path: '/services', icon: Briefcase },
     { label: 'Hastalar', path: '/patients', icon: Users },
+    ...(role === UserRole.ADMIN ? [{ label: 'Denetim İzi', path: '/audit-logs', icon: Shield }] : []),
     { label: 'Klinik Ayarları', path: '/clinic', icon: Settings },
   ];
 

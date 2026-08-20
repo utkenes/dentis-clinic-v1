@@ -9,6 +9,7 @@ export enum AppointmentStatus {
   CONFIRMED = 'CONFIRMED',
   COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
+  NO_SHOW = 'NO_SHOW',
 }
 
 export interface User {
@@ -166,4 +167,25 @@ export interface ClinicUpdateInput {
   phone?: string;
   email?: string;
   address?: string;
+}
+
+export interface AuditLog {
+  id: number;
+  clinic_id: number;
+  actor_user_id?: number | null;
+  actor_role: string;
+  action: string;
+  entity_type: string;
+  entity_id: number;
+  old_values?: Record<string, any> | null;
+  new_values?: Record<string, any> | null;
+  created_at: string;
+}
+
+export interface DashboardSummary {
+  today_appointments_count: number;
+  upcoming_appointments_count: number;
+  active_doctors_count: number;
+  active_services_count: number;
+  today_feed: Appointment[];
 }

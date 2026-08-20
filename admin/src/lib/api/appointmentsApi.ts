@@ -16,4 +16,8 @@ export const appointmentsApi = {
     const response = await apiClient.get<Appointment>(`/appointments/${id}`);
     return response.data;
   },
+  updateStatus: async (id: number, status: AppointmentStatus): Promise<Appointment> => {
+    const response = await apiClient.patch<Appointment>(`/admin/appointments/${id}/status`, { status });
+    return response.data;
+  },
 };
