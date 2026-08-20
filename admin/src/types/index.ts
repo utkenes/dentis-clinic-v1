@@ -1,0 +1,169 @@
+export enum UserRole {
+  ADMIN = 'ADMIN',
+  STAFF = 'STAFF',
+  PATIENT = 'PATIENT',
+}
+
+export enum AppointmentStatus {
+  PENDING = 'PENDING',
+  CONFIRMED = 'CONFIRMED',
+  COMPLETED = 'COMPLETED',
+  CANCELLED = 'CANCELLED',
+}
+
+export interface User {
+  id: number;
+  email: string;
+  role: UserRole;
+  clinic_id?: number | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Clinic {
+  id: number;
+  name: string;
+  slug: string;
+  logo_url?: string | null;
+  primary_color: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Doctor {
+  id: number;
+  clinic_id: number;
+  first_name: string;
+  last_name: string;
+  specialty: string;
+  bio?: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  services?: Service[];
+}
+
+export interface Service {
+  id: number;
+  clinic_id: number;
+  name: string;
+  description?: string | null;
+  duration_minutes: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DoctorSchedule {
+  id: number;
+  clinic_id: number;
+  doctor_id: number;
+  day_of_week: number; // 0 = Pazartesi, 6 = Pazar
+  start_time: string; // HH:MM:SS or HH:MM
+  end_time: string; // HH:MM:SS or HH:MM
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface DoctorTimeOff {
+  id: number;
+  clinic_id: number;
+  doctor_id: number;
+  start_datetime: string;
+  end_datetime: string;
+  reason?: string | null;
+  created_at: string;
+}
+
+export interface Patient {
+  id: number;
+  clinic_id: number;
+  user_id: number;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  email: string;
+  appointment_count: number;
+  created_at: string;
+}
+
+export interface Appointment {
+  id: number;
+  clinic_id: number;
+  patient_id: number;
+  doctor_id: number;
+  service_id: number;
+  start_datetime: string;
+  end_datetime: string;
+  status: AppointmentStatus;
+  notes?: string | null;
+  cancelled_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  doctor?: Doctor;
+  service?: Service;
+  patient?: Patient;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+export interface DoctorCreateInput {
+  first_name: string;
+  last_name: string;
+  specialty: string;
+  bio?: string;
+}
+
+export interface DoctorUpdateInput {
+  first_name?: string;
+  last_name?: string;
+  specialty?: string;
+  bio?: string;
+  is_active?: boolean;
+}
+
+export interface ServiceCreateInput {
+  name: string;
+  description?: string;
+  duration_minutes: number;
+}
+
+export interface ServiceUpdateInput {
+  name?: string;
+  description?: string;
+  duration_minutes?: number;
+  is_active?: boolean;
+}
+
+export interface ScheduleCreateInput {
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+}
+
+export interface TimeOffCreateInput {
+  start_datetime: string;
+  end_datetime: string;
+  reason?: string;
+}
+
+export interface TimeOffUpdateInput {
+  start_datetime?: string;
+  end_datetime?: string;
+  reason?: string;
+}
+
+export interface ClinicUpdateInput {
+  name?: string;
+  logo_url?: string;
+  primary_color?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+}
