@@ -43,7 +43,7 @@ def test_idempotent_hatirlatma_mukkerrer_bildirim_olusturmaz(test_db, ornek_kull
     ilk_sayi = gonderilmesi_gereken_hatirlatmalari_islem(test_db, window_hours=24)
     assert ilk_sayi >= 1
 
-    # Bildirim veritabanına yazıldı mı kontrol et
+    # Bildirim veritabanına yazıldı mı kontrol et (Her bir aktif kanal için 1 kayıt, toplam 3)
     bildirimler = (
         test_db.query(Notification)
         .filter(
@@ -52,7 +52,7 @@ def test_idempotent_hatirlatma_mukkerrer_bildirim_olusturmaz(test_db, ornek_kull
         )
         .all()
     )
-    assert len(bildirimler) == 1
+    assert len(bildirimler) == 3
 
     # 2. Çağrı (İdempotent olmalı, yeni bildirim eklememeli)
     ikinci_sayi = gonderilmesi_gereken_hatirlatmalari_islem(test_db, window_hours=24)
@@ -66,4 +66,4 @@ def test_idempotent_hatirlatma_mukkerrer_bildirim_olusturmaz(test_db, ornek_kull
         )
         .all()
     )
-    assert len(bildirimler_tekrar) == 1
+    assert len(bildirimler_tekrar) == 3
