@@ -2,11 +2,12 @@ from app.db.base import Base
 from app.models.clinic import Clinic
 from app.models.user import User, UserRole
 from app.models.patient import Patient
+from app.models.patient_preference import PatientPreference
 from app.models.doctor import Doctor, doctor_services
 from app.models.service import Service
 from app.models.schedule import DoctorSchedule, DoctorTimeOff
 from app.models.appointment import Appointment, AppointmentStatus
-from app.models.notification import Notification
+from app.models.notification import Notification, NotificationChannel, NotificationStatus
 from app.models.audit_log import AuditLog
 
 __all__ = [
@@ -15,6 +16,7 @@ __all__ = [
     "User",
     "UserRole",
     "Patient",
+    "PatientPreference",
     "Doctor",
     "doctor_services",
     "Service",
@@ -23,5 +25,8 @@ __all__ = [
     "Appointment",
     "AppointmentStatus",
     "Notification",
+    "NotificationChannel",
+    "NotificationStatus",
     "AuditLog",
 ]
+
