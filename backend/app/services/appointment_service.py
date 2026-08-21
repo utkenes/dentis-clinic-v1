@@ -252,18 +252,18 @@ def randevu_olustur(
         )
 
         # Bildirim Kaydı
-        notification_service.bildirim_olustur(
+        notifications = notification_service.dispatch_appointment_event(
             db=db,
-            clinic_id=randevu_veri.clinic_id,
-            user_id=kullanici.id,
+            appointment=yeni_randevu,
+            event_type="created",
             title="Randevu Oluşturuldu",
             body="Randevu talebiniz başarıyla alındı.",
-            appointment_id=yeni_randevu.id,
-            event_key="APPOINTMENT_CREATED",
+            custom_event_key="APPOINTMENT_CREATED",
         )
 
         db.commit()
         db.refresh(yeni_randevu)
+        notification_service.deliver_pending_notifications(db=db, notifications=notifications)
         return yeni_randevu
 
     except (IntegrityError, DBAPIError) as e:
@@ -355,18 +355,18 @@ def randevu_iptal_et(
     )
 
     # Bildirim
-    notification_service.bildirim_olustur(
+    notifications = notification_service.dispatch_appointment_event(
         db=db,
-        clinic_id=randevu.clinic_id,
-        user_id=kullanici.id,
+        appointment=randevu,
+        event_type="cancelled",
         title="Randevu İptal Edildi",
         body="Randevunuz başarıyla iptal edilmiştir.",
-        appointment_id=randevu.id,
-        event_key="APPOINTMENT_CANCELLED",
+        custom_event_key="APPOINTMENT_CANCELLED",
     )
 
     db.commit()
     db.refresh(randevu)
+    notification_service.deliver_pending_notifications(db=db, notifications=notifications)
     return randevu
 
 
@@ -427,28 +427,26 @@ def randevu_durumu_guncelle(
     )
 
     # Hastaya bildirim oluştur
-    hasta = db.query(Patient).filter(Patient.id == randevu.patient_id).first()
-    if hasta and hasta.user_id:
-        title_map = {
-            AppointmentStatus.CONFIRMED: "Randevunuz Onaylandı",
-            AppointmentStatus.COMPLETED: "Randevunuz Tamamlandı",
-            AppointmentStatus.CANCELLED: "Randevunuz İptal Edildi",
-            AppointmentStatus.NO_SHOW: "Randevunuza Gelinmedi",
-        }
-        title = title_map.get(yeni_durum, "Randevu Durumu Güncellendi")
-        body = f"Diş randevunuzun yeni durumu: {yeni_durum.value}"
-        notification_service.bildirim_olustur(
-            db=db,
-            clinic_id=randevu.clinic_id,
-            user_id=hasta.user_id,
-            title=title,
-            body=body,
-            appointment_id=randevu.id,
-            event_key=f"APPOINTMENT_{yeni_durum.value}",
-        )
+    title_map = {
+        AppointmentStatus.CONFIRMED: "Randevunuz Onaylandı",
+        AppointmentStatus.COMPLETED: "Randevunuz Tamamlandı",
+        AppointmentStatus.CANCELLED: "Randevunuz İptal Edildi",
+        AppointmentStatus.NO_SHOW: "Randevunuza Gelinmedi",
+    }
+    title = title_map.get(yeni_durum, "Randevu Durumu Güncellendi")
+    body = f"Diş randevunuzun yeni durumu: {yeni_durum.value}"
+    notifications = notification_service.dispatch_appointment_event(
+        db=db,
+        appointment=randevu,
+        event_type=yeni_durum.value.lower(),
+        title=title,
+        body=body,
+        custom_event_key=f"APPOINTMENT_{yeni_durum.value}",
+    )
 
     db.commit()
     db.refresh(randevu)
+    notification_service.deliver_pending_notifications(db=db, notifications=notifications)
     return randevu
 
 

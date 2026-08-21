@@ -38,20 +38,8 @@ def gonderilmesi_gereken_hatirlatmalari_islem(
     )
 
     gonderilen_sayi = 0
+    tüm_olusturulan_bildirimler = []
     for randevu in randevular:
-        # İdempotency kontrolü: Bu randevu için bu event_key ile bildirim gönderilmiş mi?
-        mevcut_bildirim = (
-            db.query(Notification)
-            .filter(
-                Notification.appointment_id == randevu.id,
-                Notification.event_key == event_key,
-            )
-            .first()
-        )
-        if mevcut_bildirim:
-            continue
-
-        # Hastanın user_id bilgisini al
         hasta = db.query(Patient).filter(Patient.id == randevu.patient_id).first()
         if not hasta:
             continue
@@ -60,18 +48,21 @@ def gonderilmesi_gereken_hatirlatmalari_islem(
         title = "Randevu Hatırlatması"
         body = f"Sayın {hasta.first_name} {hasta.last_name}, {tarih_str} tarihindeki diş randevunuzu hatırlatırız."
 
-        notification_service.bildirim_olustur(
+        yeni_bildirimler = notification_service.dispatch_appointment_event(
             db=db,
-            clinic_id=randevu.clinic_id,
-            user_id=hasta.user_id,
+            appointment=randevu,
+            event_type="reminder",
             title=title,
             body=body,
-            appointment_id=randevu.id,
-            event_key=event_key,
+            custom_event_key=event_key,
         )
-        gonderilen_sayi += 1
+        if yeni_bildirimler:
+            gonderilen_sayi += len(yeni_bildirimler)
+            tüm_olusturulan_bildirimler.extend(yeni_bildirimler)
 
     if gonderilen_sayi > 0:
         db.commit()
+        notification_service.deliver_pending_notifications(db=db, notifications=tüm_olusturulan_bildirimler)
 
     return gonderilen_sayi
+
