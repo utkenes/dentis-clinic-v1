@@ -189,3 +189,62 @@ export interface DashboardSummary {
   active_services_count: number;
   today_feed: Appointment[];
 }
+
+export enum NotificationChannel {
+  IN_APP = 'IN_APP',
+  EMAIL = 'EMAIL',
+  SMS = 'SMS',
+}
+
+export enum NotificationStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  FAILED = 'FAILED',
+  RETRYING = 'RETRYING',
+}
+
+export interface Notification {
+  id: number;
+  clinic_id: number;
+  user_id: number;
+  appointment_id?: number | null;
+  title: string;
+  body: string;
+  event_key?: string | null;
+  is_read: boolean;
+  channel: NotificationChannel;
+  status: NotificationStatus;
+  recipient?: string | null;
+  masked_recipient?: string | null;
+  attempt_count: number;
+  last_attempt_at?: string | null;
+  sent_at?: string | null;
+  failed_at?: string | null;
+  failure_reason?: string | null;
+  provider_message_id?: string | null;
+  created_at: string;
+}
+
+export interface NotificationFilter {
+  patient_id?: number;
+  appointment_id?: number;
+  channel?: NotificationChannel;
+  status?: NotificationStatus;
+  start_date?: string;
+  end_date?: string;
+  skip?: number;
+  limit?: number;
+}
+
+export interface PatientPreference {
+  id: number;
+  patient_id: number;
+  clinic_id: number;
+  email_enabled: boolean;
+  sms_enabled: boolean;
+  in_app_enabled: boolean;
+  appointment_reminders_enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+

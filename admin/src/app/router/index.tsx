@@ -8,6 +8,7 @@ import { AppointmentsPage } from '../../features/appointments/AppointmentsPage';
 import { DoctorsPage } from '../../features/doctors/DoctorsPage';
 import { ServicesPage } from '../../features/services/ServicesPage';
 import { PatientsPage } from '../../features/patients/PatientsPage';
+import { NotificationsPage } from '../../features/notifications/NotificationsPage';
 import { ClinicSettingsPage } from '../../features/clinic/ClinicSettingsPage';
 import { AuditLogsPage } from '../../features/audit/AuditLogsPage';
 import { Spinner } from '../../components/ui/Spinner';
@@ -68,6 +69,7 @@ export const AppRouter: React.FC = () => {
           <Route path="/doctors" element={<DoctorsPage />} />
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/patients" element={<PatientsPage />} />
+          <Route path="/notifications" element={<NotificationsPage />} />
           <Route
             path="/audit-logs"
             element={
