@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Dental Clinic Platform API"
     API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: str = "development"
 
     # Güvenlik ve JWT Yapılandırması
     SECRET_KEY: str = "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7"
@@ -26,8 +27,12 @@ class Settings(BaseSettings):
     POSTGRES_PORT: str = "5432"
     DATABASE_URL: Union[str, None] = None
 
-    # CORS İzin Verilen Kökenler
+    # CORS ve Güvenilir Sunucu Yapılandırması
     BACKEND_CORS_ORIGINS: List[str] = ["*"]
+    ALLOWED_HOSTS: List[str] = ["*"]
+
+    # Oran Sınırlama (Rate Limiting)
+    RATE_LIMIT_PER_MINUTE: int = 60
 
     def veritabani_url_getir(self) -> str:
         """
@@ -39,7 +44,20 @@ class Settings(BaseSettings):
             return self.DATABASE_URL
         return f"postgresql://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
+    def validate_production_config(self) -> None:
+        """
+        Üretim (production) ortamında zorunlu yapılandırma kontrollerini yürütür.
+        Varsayılan geliştirme anahtarları kullanılıyorsa uygulama başlatılmasını engeller.
+        """
+        if self.ENVIRONMENT.lower() == "production":
+            DEFAULT_SECRET = "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7"
+            if self.SECRET_KEY == DEFAULT_SECRET:
+                raise ValueError("CRITICAL CONFIGURATION ERROR: Production environment cannot use default SECRET_KEY!")
+            if self.POSTGRES_PASSWORD == "postgrespassword" and not self.DATABASE_URL:
+                raise ValueError("CRITICAL CONFIGURATION ERROR: Production environment cannot use default POSTGRES_PASSWORD!")
+
     model_config = SettingsConfigDict(case_sensitive=True, env_file=".env")
 
 
 settings = Settings()
+

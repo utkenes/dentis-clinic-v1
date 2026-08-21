@@ -12,9 +12,11 @@ from app.api.v1.endpoints import (
     admin_clinic,
     admin_audit_logs,
     admin_dashboard,
+    admin_notifications,
     public_clinics,
     availability,
     appointments,
+    patient_notifications,
 )
 
 api_router = APIRouter()
@@ -26,6 +28,9 @@ api_router.include_router(admin_patients.router, prefix="/admin/patients", tags=
 api_router.include_router(admin_clinic.router, prefix="/admin/clinic", tags=["Admin Clinic"])
 api_router.include_router(admin_audit_logs.router, prefix="/admin/audit-logs", tags=["Admin Audit Logs"])
 api_router.include_router(admin_dashboard.router, prefix="/admin/dashboard", tags=["Admin Dashboard"])
+api_router.include_router(admin_notifications.router, prefix="/admin/notifications", tags=["Admin Notifications"])
 api_router.include_router(public_clinics.router, prefix="/clinics", tags=["Public Clinics"])
 api_router.include_router(availability.router, prefix="/clinics", tags=["Availability"])
 api_router.include_router(appointments.router, prefix="/appointments", tags=["Appointments"])
+api_router.include_router(patient_notifications.router, prefix="", tags=["Patient Notifications & Preferences"])
+
