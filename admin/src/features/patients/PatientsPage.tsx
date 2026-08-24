@@ -1,13 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Users, Phone, Mail, Calendar } from 'lucide-react';
+import { Users, Phone, Mail, Calendar, SlidersHorizontal } from 'lucide-react';
 import { patientsApi } from '../../lib/api/patientsApi';
 import { Table, Column } from '../../components/ui/Table';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { PatientPreferencesModal } from './PatientPreferencesModal';
 import { Patient } from '../../types';
 import { formatDate } from '../../lib/utils/formatters';
 
 export const PatientsPage: React.FC = () => {
+  const [selectedPatientForPrefs, setSelectedPatientForPrefs] = useState<Patient | null>(null);
+
   const { data: patients = [], isLoading, isError, error } = useQuery({
     queryKey: ['patients'],
     queryFn: () => patientsApi.getPatients(),
@@ -64,13 +68,27 @@ export const PatientsPage: React.FC = () => {
         </div>
       ),
     },
+    {
+      key: 'actions',
+      header: 'İşlemler',
+      render: (item) => (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setSelectedPatientForPrefs(item)}
+          className="text-xs"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5 mr-1 text-sky-600" /> İletişim Tercihleri
+        </Button>
+      ),
+    },
   ];
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Hasta Kayıtları</h1>
-        <p className="text-gray-500 text-sm mt-1">Kliniğe kayıtlı tüm hasta profilleri ve randevu özetleri.</p>
+        <p className="text-gray-500 text-sm mt-1">Kliniğe kayıtlı tüm hasta profilleri, randevu özetleri ve iletişim tercihleri.</p>
       </div>
 
       <Table
@@ -81,6 +99,13 @@ export const PatientsPage: React.FC = () => {
         keyExtractor={(item) => item.id}
         emptyMessage="Kliniğe kayıtlı hasta bulunamadı."
       />
+
+      <PatientPreferencesModal
+        patient={selectedPatientForPrefs}
+        isOpen={!!selectedPatientForPrefs}
+        onClose={() => setSelectedPatientForPrefs(null)}
+      />
     </div>
   );
 };
+
