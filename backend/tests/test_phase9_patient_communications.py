@@ -283,20 +283,27 @@ def test_tenant_izolasyonu_farkli_klinik_bildirimine_erisimi_engeller(test_db, t
     assert exc_info.value.status_code == 403
 
 
+from app.main import app, veritabani_oturumu_al
+
+
 def test_ready_uc_noktasi_db_hatasinda_503_doner():
     """
     7. Test: /ready uç noktası DB bağlantı hatasında HTTP 503 döndürmelidir.
     """
     client = TestClient(app)
 
-    with patch("app.main.veritabani_oturumu_al") as mock_db_dep:
+    def mock_db_failing():
         mock_session = MagicMock()
         mock_session.execute.side_effect = Exception("DB Connection Failed")
-        mock_db_dep.return_value = iter([mock_session])
+        yield mock_session
 
+    app.dependency_overrides[veritabani_oturumu_al] = mock_db_failing
+    try:
         response = client.get("/ready")
         assert response.status_code == 503
         assert response.json()["status"] == "unhealthy"
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_production_insecure_config_startup_fails():
