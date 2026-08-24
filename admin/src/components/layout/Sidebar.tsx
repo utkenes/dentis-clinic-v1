@@ -5,7 +5,12 @@ import { clsx } from 'clsx';
 import { useAuth } from '../../lib/auth/AuthContext';
 import { UserRole } from '../../types';
 
-export const Sidebar: React.FC = () => {
+export interface SidebarProps {
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseMobile }) => {
   const { role } = useAuth();
 
   const navItems = [
@@ -19,9 +24,9 @@ export const Sidebar: React.FC = () => {
     { label: 'Klinik Ayarları', path: '/clinic', icon: Settings },
   ];
 
-  return (
-    <aside className="w-64 bg-white border-r border-gray-200 flex flex-col justify-between h-screen sticky top-0">
-      <div className="p-6">
+  const content = (
+    <div className="flex flex-col justify-between h-full p-6">
+      <div>
         <div className="flex items-center gap-3 mb-8">
           <div className="p-2.5 bg-sky-600 text-white rounded-xl shadow-sm">
             <Stethoscope className="w-6 h-6" />
@@ -39,6 +44,7 @@ export const Sidebar: React.FC = () => {
               <NavLink
                 key={item.path}
                 to={item.path}
+                onClick={onCloseMobile}
                 className={({ isActive }) =>
                   clsx(
                     'flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors',
@@ -56,12 +62,41 @@ export const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      <div className="p-6 border-t border-gray-100">
+      <div className="pt-6 border-t border-gray-100">
         <div className="px-3 py-2 bg-gray-50 rounded-lg text-xs text-gray-500">
           <p className="font-semibold text-gray-700">Yetki Seviyesi:</p>
           <p className="uppercase mt-0.5">{role || 'STAFF'}</p>
         </div>
       </div>
-    </aside>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Mobile Backdrop */}
+      {isMobileOpen && (
+        <div
+          className="fixed inset-0 bg-gray-900/50 z-40 md:hidden transition-opacity"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Mobile Drawer */}
+      <aside
+        className={clsx(
+          'fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transform transition-transform duration-200 ease-in-out md:hidden',
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+        )}
+      >
+        {content}
+      </aside>
+
+      {/* Desktop Fixed Sidebar */}
+      <aside className="hidden md:flex w-64 bg-white border-r border-gray-200 flex-col justify-between h-screen sticky top-0">
+        {content}
+      </aside>
+    </>
   );
 };
+
