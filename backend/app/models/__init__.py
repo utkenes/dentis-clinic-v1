@@ -9,6 +9,14 @@ from app.models.schedule import DoctorSchedule, DoctorTimeOff
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.notification import Notification, NotificationChannel, NotificationStatus
 from app.models.audit_log import AuditLog
+from app.models.clinical import (
+    ClinicalRecord,
+    ToothFinding,
+    TreatmentPlan,
+    TreatmentPlanItem,
+    ClinicalProcedure,
+    ClinicalNote,
+)
 
 __all__ = [
     "Base",
@@ -28,5 +36,11 @@ __all__ = [
     "NotificationChannel",
     "NotificationStatus",
     "AuditLog",
+    "ClinicalRecord",
+    "ToothFinding",
+    "TreatmentPlan",
+    "TreatmentPlanItem",
+    "ClinicalProcedure",
+    "ClinicalNote",
 ]
 
