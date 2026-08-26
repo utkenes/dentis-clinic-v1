@@ -1,23 +1,32 @@
 """
 Veritabanı Başlangıç Tohum Verileri (Seed Data Script).
 
-Bu betik Bal Dental varsayılan kliniğini ve örnek ADMIN, STAFF, PATIENT hesaplarını ekler.
+Bu betik Bal Dental varsayılan kliniğini, Örnek ADMIN, STAFF, PATIENT hesaplarını,
+Doktorları, Hizmetleri ve Çalışma Saatlerini otomatik yükler.
 """
 
 import sys
 import os
+from datetime import time
 
 # Backend kök dizinini sys.path'e ekle
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
-from app.db.session import SessionLocal
+from app.db.session import engine, SessionLocal
+from app.db.base import Base
 from app.models.clinic import Clinic
 from app.models.user import User, UserRole
 from app.models.patient import Patient
+from app.models.doctor import Doctor
+from app.models.service import Service
+from app.models.schedule import DoctorSchedule
 from app.core.security import sifre_hashle
 
 
 def seed_verilerini_yukle():
+    # Tabloları oluştur
+    Base.metadata.create_all(bind=engine)
+
     db = SessionLocal()
     try:
         print("Tohum verileri yükleniyor...")
@@ -52,7 +61,7 @@ def seed_verilerini_yukle():
                 is_active=True,
             )
             db.add(admin_user)
-            print("Admin kullanıcısı oluşturuldu: admin@baldental.com")
+            print("Admin kullanıcısı oluşturuldu: admin@baldental.com (Şifre: AdminPass123!)")
 
         # 3. Personel Hesabı
         staff_user = db.query(User).filter(User.email == "staff@baldental.com").first()
@@ -65,7 +74,7 @@ def seed_verilerini_yukle():
                 is_active=True,
             )
             db.add(staff_user)
-            print("Personel kullanıcısı oluşturuldu: staff@baldental.com")
+            print("Personel kullanıcısı oluşturuldu: staff@baldental.com (Şifre: StaffPass123!)")
 
         # 4. Örnek Hasta Hesabı ve Profili
         patient_user = db.query(User).filter(User.email == "patient@baldental.com").first()
@@ -89,7 +98,59 @@ def seed_verilerini_yukle():
                 email="patient@baldental.com",
             )
             db.add(patient_profile)
-            print("Hasta kullanıcısı ve profili oluşturuldu: patient@baldental.com")
+            print("Hasta kullanıcısı ve profili oluşturuldu: patient@baldental.com (Şifre: PatientPass123!)")
+
+        # 5. Örnek Hizmetler
+        hizmet1 = db.query(Service).filter(Service.name == "Diş Muayenesi & Teşhis", Service.clinic_id == bal_dental.id).first()
+        if not hizmet1:
+            hizmet1 = Service(
+                clinic_id=bal_dental.id,
+                name="Diş Muayenesi & Teşhis",
+                description="Detaylı diş ve diş eti muayenesi.",
+                duration_minutes=30,
+                is_active=True,
+            )
+            db.add(hizmet1)
+
+        hizmet2 = db.query(Service).filter(Service.name == "Diş Temizliği & Polisaj", Service.clinic_id == bal_dental.id).first()
+        if not hizmet2:
+            hizmet2 = Service(
+                clinic_id=bal_dental.id,
+                name="Diş Temizliği & Polisaj",
+                description="Detertraj ve diş taşı temizliği.",
+                duration_minutes=30,
+                is_active=True,
+            )
+            db.add(hizmet2)
+        db.flush()
+
+        # 6. Örnek Doktorlar
+        doktor1 = db.query(Doctor).filter(Doctor.first_name == "Selin", Doctor.last_name == "Demir", Doctor.clinic_id == bal_dental.id).first()
+        if not doktor1:
+            doktor1 = Doctor(
+                clinic_id=bal_dental.id,
+                first_name="Selin",
+                last_name="Demir",
+                specialty="Pedodonti & Genel Diş Hekimi",
+                bio="10 yıllık klinik tecrübeye sahip diş hekimi.",
+                is_active=True,
+            )
+            doktor1.services.extend([hizmet1, hizmet2])
+            db.add(doktor1)
+            db.flush()
+
+            # Doktor 1 Çalışma Saatleri (Pazartesi-Cuma 09:00-17:00)
+            for gun in range(5):
+                sch = DoctorSchedule(
+                    clinic_id=bal_dental.id,
+                    doctor_id=doktor1.id,
+                    day_of_week=gun,
+                    start_time=time(9, 0),
+                    end_time=time(17, 0),
+                    is_active=True,
+                )
+                db.add(sch)
+            print("Örnek doktor ve çalışma saatleri eklendi: Dr. Selin Demir")
 
         db.commit()
         print("Tohum verileri başarıyla yüklendi!")

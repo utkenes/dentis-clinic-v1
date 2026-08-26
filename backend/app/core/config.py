@@ -21,9 +21,9 @@ class Settings(BaseSettings):
 
     # Veritabanı Yapılandırması
     POSTGRES_SERVER: str = "localhost"
-    POSTGRES_USER: str = "postgres"
-    POSTGRES_PASSWORD: str = "postgrespassword"
-    POSTGRES_DB: str = "dental_db"
+    POSTGRES_USER: str = "dentis"
+    POSTGRES_PASSWORD: str = "dentis"
+    POSTGRES_DB: str = "dentis"
     POSTGRES_PORT: str = "5432"
     DATABASE_URL: Union[str, None] = None
 
@@ -42,7 +42,7 @@ class Settings(BaseSettings):
         """
         if self.DATABASE_URL:
             return self.DATABASE_URL
-        return f"postgresql://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+        return f"postgresql+psycopg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
     def validate_production_config(self) -> None:
         """
