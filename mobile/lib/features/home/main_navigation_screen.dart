@@ -30,15 +30,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: MobileWebContainer(
-        child: IndexedStack(
+    return MobileWebContainer(
+      child: Scaffold(
+        body: IndexedStack(
           index: _currentIndex,
           children: _screens,
         ),
-      ),
-      bottomNavigationBar: MobileWebContainer(
-        child: NavigationBar(
+        bottomNavigationBar: NavigationBar(
           selectedIndex: _currentIndex,
           onDestinationSelected: (index) {
             setState(() {

@@ -18,6 +18,9 @@ dependencies:
   intl: any
   google_fonts: ^6.1.0
 
+dependency_overrides:
+  path_provider_foundation: 2.4.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

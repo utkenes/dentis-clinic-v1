@@ -27,11 +27,21 @@ class ApiClient {
           }
           return handler.next(options);
         },
-        onError: (DioException e, handler) {
+        onError: (DioException e, handler) async {
           // 401 Unauthorized handling
           if (e.response?.statusCode == 401) {
-            TokenStorage.clearAll();
+            await TokenStorage.clearAll();
           }
+
+          // Connection fallback: 127.0.0.1 -> localhost
+          if (e.type == DioExceptionType.connectionError || e.type == DioExceptionType.unknown) {
+            if (dio.options.baseUrl.contains('127.0.0.1')) {
+              dio.options.baseUrl = dio.options.baseUrl.replaceAll('127.0.0.1', 'localhost');
+            } else if (dio.options.baseUrl.contains('localhost')) {
+              dio.options.baseUrl = dio.options.baseUrl.replaceAll('localhost', '127.0.0.1');
+            }
+          }
+
           return handler.next(e);
         },
       ),

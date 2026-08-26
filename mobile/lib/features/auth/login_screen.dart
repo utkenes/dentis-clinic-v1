@@ -26,7 +26,12 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit([String? email, String? password]) async {
+    if (email != null && password != null) {
+      _emailController.text = email;
+      _passwordController.text = password;
+    }
+
     if (!_formKey.currentState!.validate()) return;
 
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
@@ -58,25 +63,25 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 40),
-                  const Icon(Icons.medical_services_outlined, size: 72, color: AppTheme.primaryColor),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
+                  const Icon(Icons.medical_services_outlined, size: 64, color: AppTheme.primaryColor),
+                  const SizedBox(height: 12),
                   const Text(
-                    'Hoş Geldiniz',
+                    'Bal Dental Clinic',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 26,
+                      fontSize: 24,
                       fontWeight: FontWeight.bold,
                       color: AppTheme.textPrimaryColor,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   const Text(
-                    'Randevu almak ve yönetmek için giriş yapın',
+                    'Randevu platformuna hoş geldiniz',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 14, color: AppTheme.textSecondaryColor),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
 
                   if (authProvider.errorMessage != null) ...[
                     Container(
@@ -107,7 +112,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
 
                   // Şifre
                   TextFormField(
@@ -131,11 +136,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
                   // Giriş Butonu
                   ElevatedButton(
-                    onPressed: authProvider.isLoading ? null : _submit,
+                    onPressed: authProvider.isLoading ? null : () => _submit(),
                     child: authProvider.isLoading
                         ? const SizedBox(
                             width: 20,
@@ -143,6 +148,47 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                           )
                         : const Text('Giriş Yap'),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // --- Hızlı Giriş Butonları ---
+                  const Row(
+                    children: [
+                      Expanded(child: Divider()),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8.0),
+                        child: Text(
+                          'Veya Hızlı Test Girişi Yapın',
+                          style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryColor),
+                        ),
+                      ),
+                      Expanded(child: Divider()),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: authProvider.isLoading
+                              ? null
+                              : () => _submit('patient@baldental.com', 'PatientPass123!'),
+                          icon: const Icon(Icons.person, size: 18),
+                          label: const Text('Örnek Hasta', style: TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: authProvider.isLoading
+                              ? null
+                              : () => _submit('admin@baldental.com', 'AdminPass123!'),
+                          icon: const Icon(Icons.admin_panel_settings, size: 18),
+                          label: const Text('Admin Hesabı', style: TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 20),
 
