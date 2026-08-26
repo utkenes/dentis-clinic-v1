@@ -248,3 +248,5 @@ export interface PatientPreference {
   updated_at: string;
 }
 
+export * from './clinical';
+
