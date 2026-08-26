@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     admin_services,
     admin_appointments,
     admin_patients,
+    admin_clinical,
     admin_clinic,
     admin_audit_logs,
     admin_dashboard,
@@ -25,6 +26,7 @@ api_router.include_router(admin_doctors.router, prefix="/admin/doctors", tags=["
 api_router.include_router(admin_services.router, prefix="/admin/services", tags=["Admin Services"])
 api_router.include_router(admin_appointments.router, prefix="/admin/appointments", tags=["Admin Appointments"])
 api_router.include_router(admin_patients.router, prefix="/admin/patients", tags=["Admin Patients"])
+api_router.include_router(admin_clinical.router, prefix="/admin/patients", tags=["Admin Clinical Records"])
 api_router.include_router(admin_clinic.router, prefix="/admin/clinic", tags=["Admin Clinic"])
 api_router.include_router(admin_audit_logs.router, prefix="/admin/audit-logs", tags=["Admin Audit Logs"])
 api_router.include_router(admin_dashboard.router, prefix="/admin/dashboard", tags=["Admin Dashboard"])
