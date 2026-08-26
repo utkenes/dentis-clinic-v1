@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Users, Phone, Mail, Calendar, SlidersHorizontal } from 'lucide-react';
+import { Users, Phone, Mail, Calendar, SlidersHorizontal, Activity } from 'lucide-react';
 import { patientsApi } from '../../lib/api/patientsApi';
 import { Table, Column } from '../../components/ui/Table';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { PatientPreferencesModal } from './PatientPreferencesModal';
+import { ClinicalWorkspaceModal } from './ClinicalWorkspaceModal';
 import { Patient } from '../../types';
 import { formatDate } from '../../lib/utils/formatters';
 
 export const PatientsPage: React.FC = () => {
   const [selectedPatientForPrefs, setSelectedPatientForPrefs] = useState<Patient | null>(null);
+  const [selectedPatientForClinical, setSelectedPatientForClinical] = useState<Patient | null>(null);
 
   const { data: patients = [], isLoading, isError, error } = useQuery({
     queryKey: ['patients'],
@@ -72,14 +74,25 @@ export const PatientsPage: React.FC = () => {
       key: 'actions',
       header: 'İşlemler',
       render: (item) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setSelectedPatientForPrefs(item)}
-          className="text-xs"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5 mr-1 text-sky-600" /> İletişim Tercihleri
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setSelectedPatientForClinical(item)}
+            className="text-xs"
+          >
+            <Activity className="w-3.5 h-3.5 mr-1" /> Klinik Dosya
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSelectedPatientForPrefs(item)}
+            className="text-xs"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 mr-1 text-sky-600" /> Tercihler
+          </Button>
+        </div>
       ),
     },
   ];
@@ -88,7 +101,7 @@ export const PatientsPage: React.FC = () => {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Hasta Kayıtları</h1>
-        <p className="text-gray-500 text-sm mt-1">Kliniğe kayıtlı tüm hasta profilleri, randevu özetleri ve iletişim tercihleri.</p>
+        <p className="text-gray-500 text-sm mt-1">Kliniğe kayıtlı tüm hasta profilleri, klinik diş şemaları, tedavi planları ve iletişim tercihleri.</p>
       </div>
 
       <Table
@@ -105,7 +118,12 @@ export const PatientsPage: React.FC = () => {
         isOpen={!!selectedPatientForPrefs}
         onClose={() => setSelectedPatientForPrefs(null)}
       />
+
+      <ClinicalWorkspaceModal
+        patient={selectedPatientForClinical}
+        isOpen={!!selectedPatientForClinical}
+        onClose={() => setSelectedPatientForClinical(null)}
+      />
     </div>
   );
 };
-
