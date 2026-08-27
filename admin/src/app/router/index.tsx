@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../../lib/auth/AuthContext';
 import { MainLayout } from '../../components/layout/MainLayout';
 import { LoginPage } from '../../features/auth/LoginPage';
+import { RegisterPage } from '../../features/auth/RegisterPage';
 import { DashboardPage } from '../../features/dashboard/DashboardPage';
 import { AppointmentsPage } from '../../features/appointments/AppointmentsPage';
 import { DoctorsPage } from '../../features/doctors/DoctorsPage';
@@ -55,6 +56,7 @@ export const AppRouter: React.FC = () => {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
 
         <Route
           element={

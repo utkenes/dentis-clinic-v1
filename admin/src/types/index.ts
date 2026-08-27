@@ -21,6 +21,18 @@ export interface User {
   created_at: string;
 }
 
+export interface RegisterRequest {
+  first_name: string;
+  last_name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  clinic_code?: string | null;
+  admin_registration_id?: string | null;
+  staff_registration_id?: string | null;
+}
+
+
 export interface Clinic {
   id: number;
   name: string;
