@@ -1,5 +1,5 @@
 import { apiClient } from './axios';
-import { Patient, PatientPreference } from '../../types';
+import { Patient, PatientPreference, Doctor, Service } from '../../types';
 
 export interface PatientPreferenceUpdateInput {
   email_enabled?: boolean;
@@ -14,6 +14,20 @@ export interface PatientUpdateInput {
   phone?: string;
 }
 
+export interface SlotInfo {
+  start_datetime: string;
+  end_datetime: string;
+}
+
+export interface PatientAvailabilityResponse {
+  date: string;
+  clinic_id: number;
+  doctor_id: number;
+  service_id: number;
+  duration_minutes: number;
+  slots: SlotInfo[];
+}
+
 export const patientsApi = {
   getPatients: async (): Promise<Patient[]> => {
     const response = await apiClient.get<Patient[]>('/admin/patients');
@@ -25,6 +39,24 @@ export const patientsApi = {
   },
   updateMyProfile: async (data: PatientUpdateInput): Promise<Patient> => {
     const response = await apiClient.patch<Patient>('/patients/me', data);
+    return response.data;
+  },
+  getMyDoctors: async (): Promise<Doctor[]> => {
+    const response = await apiClient.get<Doctor[]>('/patients/me/doctors');
+    return response.data;
+  },
+  getMyServices: async (): Promise<Service[]> => {
+    const response = await apiClient.get<Service[]>('/patients/me/services');
+    return response.data;
+  },
+  getMyAvailability: async (
+    doctorId: number,
+    serviceId: number,
+    dateStr: string
+  ): Promise<PatientAvailabilityResponse> => {
+    const response = await apiClient.get<PatientAvailabilityResponse>('/patients/me/availability', {
+      params: { doctor_id: doctorId, service_id: serviceId, date: dateStr },
+    });
     return response.data;
   },
   getMyPreferences: async (): Promise<PatientPreference> => {

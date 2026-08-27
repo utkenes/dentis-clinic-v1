@@ -29,11 +29,12 @@ export const appointmentsApi = {
     return response.data;
   },
   getAvailability: async (clinicId: number, doctorId: number, serviceId: number, dateStr: string): Promise<{ available_slots: string[] }> => {
-    const response = await apiClient.get<{ available_slots: string[] }>(`/${clinicId}/availability`, {
+    const response = await apiClient.get<{ available_slots: string[] }>(`/clinics/${clinicId}/availability`, {
       params: { doctor_id: doctorId, service_id: serviceId, date: dateStr },
     });
     return response.data;
   },
+
   updateStatus: async (id: number, status: AppointmentStatus): Promise<Appointment> => {
     const response = await apiClient.patch<Appointment>(`/admin/appointments/${id}/status`, { status });
     return response.data;
