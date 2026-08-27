@@ -1,10 +1,13 @@
 """
-Hasta Portalı API ve Güvenlik/İzolasyon Testleri.
+Hasta Portalı API, Doktor/Hizmet/Uygunluk ve Güvenlik/İzolasyon Testleri.
 """
 
+from datetime import date
 from fastapi import status
 from app.core.security import erisim_tokeni_olustur
 from app.models.user import UserRole
+from app.models.doctor import Doctor
+from app.models.service import Service
 
 
 # 1. GET /api/v1/patients/me returns authenticated patient profile
@@ -38,7 +41,70 @@ def test_hasta_kendi_profilini_guncelleyebilir(client, ornek_kullanicilar):
     assert data["phone"] == "05339990011"
 
 
-# 3. GET /api/v1/appointments/me lists patient own appointments
+# 3. GET /api/v1/patients/me/doctors & /services returns active doctors & services for own clinic
+def test_hasta_kendi_doktorlarini_ve_hizmetlerini_listeler(client, ornek_kullanicilar):
+    hasta_a = ornek_kullanicilar["hasta_a"]
+    token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    docs_resp = client.get("/api/v1/patients/me/doctors", headers=headers)
+    assert docs_resp.status_code == status.HTTP_200_OK
+    assert isinstance(docs_resp.json(), list)
+
+    servs_resp = client.get("/api/v1/patients/me/services", headers=headers)
+    assert servs_resp.status_code == status.HTTP_200_OK
+    assert isinstance(servs_resp.json(), list)
+
+
+# 4. GET /api/v1/patients/me/availability calculates slots for patient clinic
+def test_hasta_kendi_klinik_randevu_musaitligini_hesaplayabilir(client, test_db, ornek_kullanicilar, ornek_klinikler):
+    hasta_a = ornek_kullanicilar["hasta_a"]
+    klinik_a = ornek_klinikler["klinik_a"]
+
+    doktor_a = Doctor(clinic_id=klinik_a.id, first_name="Mehmet", last_name="Öz", specialty="Ortodonti", is_active=True)
+    hizmet_a = Service(clinic_id=klinik_a.id, name="Tel Tedavisi", duration_minutes=30, is_active=True)
+    doktor_a.services.append(hizmet_a)
+    test_db.add_all([doktor_a, hizmet_a])
+    test_db.commit()
+
+
+    token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    today_str = date.today().isoformat()
+    resp = client.get(
+        f"/api/v1/patients/me/availability?doctor_id={doktor_a.id}&service_id={hizmet_a.id}&date={today_str}",
+        headers=headers,
+    )
+    assert resp.status_code == status.HTTP_200_OK
+    data = resp.json()
+    assert "slots" in data
+    assert isinstance(data["slots"], list)
+
+
+# 5. Patient cannot query availability for doctor of another clinic
+def test_hasta_baska_klinigin_doktoruna_musaitlik_sorgulayamaz(client, test_db, ornek_kullanicilar, ornek_klinikler):
+    hasta_a = ornek_kullanicilar["hasta_a"]
+    klinik_a = ornek_klinikler["klinik_a"]
+    klinik_b = ornek_klinikler["klinik_b"]
+
+    doktor_b = Doctor(clinic_id=klinik_b.id, first_name="Selin", last_name="Yılmaz", specialty="Diş Hekimi", is_active=True)
+    hizmet_a = Service(clinic_id=klinik_a.id, name="Muayene", duration_minutes=30, is_active=True)
+    test_db.add_all([doktor_b, hizmet_a])
+    test_db.commit()
+
+    token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    today_str = date.today().isoformat()
+    resp = client.get(
+        f"/api/v1/patients/me/availability?doctor_id={doktor_b.id}&service_id={hizmet_a.id}&date={today_str}",
+        headers=headers,
+    )
+    assert resp.status_code == status.HTTP_400_BAD_REQUEST
+
+
+# 6. GET /api/v1/appointments/me lists patient own appointments
 def test_hasta_kendi_randevularini_listeler(client, ornek_kullanicilar):
     hasta_a = ornek_kullanicilar["hasta_a"]
     token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
@@ -49,7 +115,7 @@ def test_hasta_kendi_randevularini_listeler(client, ornek_kullanicilar):
     assert isinstance(response.json(), list)
 
 
-# 4. Patient A cannot access Patient B's appointment detail
+# 7. Patient A cannot access Patient B's appointment detail
 def test_hasta_baskasinin_randevu_detayina_erisemez(client, test_db, ornek_kullanicilar, ornek_klinikler):
     hasta_a = ornek_kullanicilar["hasta_a"]
     hasta_b = ornek_kullanicilar["hasta_b"]
@@ -79,7 +145,7 @@ def test_hasta_baskasinin_randevu_detayina_erisemez(client, test_db, ornek_kulla
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
-# 5. PATIENT role cannot access ADMIN endpoints
+# 8. PATIENT role cannot access ADMIN endpoints
 def test_hasta_admin_uc_noktalarina_erisemez(client, ornek_kullanicilar):
     hasta_a = ornek_kullanicilar["hasta_a"]
     token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
@@ -89,13 +155,12 @@ def test_hasta_admin_uc_noktalarina_erisemez(client, ornek_kullanicilar):
     resp1 = client.get("/api/v1/admin/dashboard", headers=headers)
     assert resp1.status_code == status.HTTP_403_FORBIDDEN
 
-
     # Attempt admin audit logs
     resp2 = client.get("/api/v1/admin/audit-logs", headers=headers)
     assert resp2.status_code == status.HTTP_403_FORBIDDEN
 
 
-# 6. Communication preferences GET and PATCH
+# 9. Communication preferences GET and PATCH
 def test_hasta_iletisim_tercihlerini_yonetebilir(client, ornek_kullanicilar):
     hasta_a = ornek_kullanicilar["hasta_a"]
     token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
