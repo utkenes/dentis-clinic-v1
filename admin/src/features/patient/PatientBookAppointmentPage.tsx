@@ -74,8 +74,14 @@ export const PatientBookAppointmentPage: React.FC = () => {
     fetchSlots();
   }, [selectedDoctorId, selectedServiceId, selectedDate]);
 
+  const handleDoctorSelect = (doctorIdStr: string) => {
+    setSelectedDoctorId(doctorIdStr);
+    setSelectedSlot(null);
+  };
+
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return; // double-submit prevention
     if (!selectedDoctorId || !selectedServiceId || !selectedDate || !selectedSlot) {
       setError('Lütfen tüm seçimleri yapınız ve uygun bir saat dilimi seçiniz.');
       return;
@@ -97,7 +103,8 @@ export const PatientBookAppointmentPage: React.FC = () => {
         navigate('/patient/appointments');
       }, 1500);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Randevu oluşturulurken bir hata oluştu.');
+      const msg = err.response?.data?.detail || 'Randevu oluşturulurken bir hata oluştu.';
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -110,6 +117,12 @@ export const PatientBookAppointmentPage: React.FC = () => {
     } catch {
       return isoString;
     }
+  };
+
+  const getDoctorInitials = (firstName: string, lastName: string) => {
+    const f = firstName ? firstName[0].toUpperCase() : '';
+    const l = lastName ? lastName[0].toUpperCase() : '';
+    return `${f}${l}` || 'DR';
   };
 
   if (loadingData) {
@@ -150,45 +163,91 @@ export const PatientBookAppointmentPage: React.FC = () => {
         )}
 
         <form onSubmit={handleBookingSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Select
-              label="Doktor Seçimi"
-              value={selectedDoctorId}
-              onChange={(e) => setSelectedDoctorId(e.target.value)}
-              options={doctors.map((d) => ({
-                value: d.id,
-                label: `Dr. ${d.first_name} ${d.last_name} (${d.specialty})`,
-              }))}
-            />
+          {/* Step 1: Doctor Selection - QR Menu Style Vertical Card Stack */}
+          <div className="space-y-3">
+            <label className="block text-sm font-semibold text-gray-900">
+              1. Doktor Seçimi
+            </label>
 
+            <div className="flex flex-col space-y-3">
+              {doctors.map((doctor) => {
+                const isSelected = String(doctor.id) === selectedDoctorId;
+                return (
+                  <div
+                    key={doctor.id}
+                    onClick={() => handleDoctorSelect(String(doctor.id))}
+                    className={`cursor-pointer rounded-xl p-4 transition-all flex items-center justify-between border ${
+                      isSelected
+                        ? 'border-2 border-sky-600 bg-sky-50/50 shadow-sm'
+                        : 'border-gray-200 hover:border-sky-300 hover:bg-gray-50/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-full bg-sky-100 text-sky-700 flex items-center justify-center font-bold text-sm flex-shrink-0">
+                        {getDoctorInitials(doctor.first_name, doctor.last_name)}
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-gray-900 text-base">
+                          Dr. {doctor.first_name} {doctor.last_name}
+                        </h3>
+                        <p className="text-sm font-medium text-sky-700">{doctor.specialty}</p>
+                        {doctor.bio && (
+                          <p className="text-xs text-gray-500 mt-1 line-clamp-1">{doctor.bio}</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex-shrink-0 ml-4">
+                      {isSelected ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1 bg-sky-600 text-white rounded-full shadow-sm">
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Seçildi
+                        </span>
+                      ) : (
+                        <span className="w-5 h-5 rounded-full border-2 border-gray-300 block hover:border-sky-400"></span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 2 & 3: Service & Date Selection */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <Select
-              label="Hizmet Seçimi"
+              label="2. Hizmet Seçimi"
               value={selectedServiceId}
-              onChange={(e) => setSelectedServiceId(e.target.value)}
+              onChange={(e) => {
+                setSelectedServiceId(e.target.value);
+                setSelectedSlot(null);
+              }}
               options={services.map((s) => ({
                 value: s.id,
                 label: `${s.name} (${s.duration_minutes} dk)`,
               }))}
             />
+
+            <Input
+              label="3. Randevu Tarihi"
+              type="date"
+              required
+              value={selectedDate}
+              min={new Date().toISOString().split('T')[0]}
+              onChange={(e) => {
+                setSelectedDate(e.target.value);
+                setSelectedSlot(null);
+              }}
+            />
           </div>
 
-          <Input
-            label="Randevu Tarihi"
-            type="date"
-            required
-            value={selectedDate}
-            min={new Date().toISOString().split('T')[0]}
-            onChange={(e) => setSelectedDate(e.target.value)}
-          />
-
-          {/* Time Slots Section */}
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              Uygun Saat Dilimi Seçimi
+          {/* Step 4: Time Slots Section */}
+          <div className="space-y-2 pt-2">
+            <label className="block text-sm font-semibold text-gray-900">
+              4. Uygun Saat Dilimi Seçimi
             </label>
 
             {loadingSlots ? (
-              <div className="py-4 text-center">
+              <div className="py-6 text-center">
                 <Spinner size="sm" />
                 <span className="ml-2 text-sm text-gray-500">Uygun saatler hesaplanıyor...</span>
               </div>
@@ -201,9 +260,9 @@ export const PatientBookAppointmentPage: React.FC = () => {
                       key={slot.start_datetime}
                       type="button"
                       onClick={() => setSelectedSlot(slot)}
-                      className={`py-2 px-3 rounded-lg border text-sm font-medium transition-colors ${
+                      className={`py-2.5 px-3 rounded-xl border text-sm font-medium transition-colors ${
                         isSelected
-                          ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                          ? 'bg-sky-600 text-white border-sky-600 shadow-sm font-bold'
                           : 'bg-white text-gray-700 border-gray-300 hover:border-sky-500 hover:text-sky-600'
                       }`}
                     >
@@ -213,26 +272,27 @@ export const PatientBookAppointmentPage: React.FC = () => {
                 })}
               </div>
             ) : (
-              <p className="text-sm text-gray-500 py-2">
+              <p className="text-sm text-gray-500 py-3 bg-gray-50 p-4 rounded-xl border border-gray-100">
                 Bu tarih için uygun randevu saati bulunmuyor.
               </p>
             )}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Not / Açıklama (İsteğe Bağlı)
+          {/* Step 5: Notes & Confirmation */}
+          <div className="pt-2">
+            <label className="block text-sm font-semibold text-gray-900 mb-1">
+              5. Not / Açıklama (İsteğe Bağlı)
             </label>
             <textarea
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Şikayetinizi veya eklemek istediğiniz notu yazınız..."
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-xl shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
             />
           </div>
 
-          <div className="pt-2 flex justify-end gap-3">
+          <div className="pt-4 flex justify-end gap-3 border-t border-gray-100">
             <Button
               type="button"
               variant="outline"
@@ -243,9 +303,9 @@ export const PatientBookAppointmentPage: React.FC = () => {
             <Button
               type="submit"
               isLoading={submitting}
-              disabled={!selectedSlot}
+              disabled={submitting || !selectedSlot}
             >
-              Randevuyu Onayla
+              {submitting ? 'Randevu Oluşturuluyor...' : 'Randevuyu Onayla'}
             </Button>
           </div>
         </form>
