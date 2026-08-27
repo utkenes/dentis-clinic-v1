@@ -25,6 +25,14 @@ admin/node_modules/
 admin/dist/
 admin/.vite/
 admin/npm-debug.log*
+*.timestamp-*.mjs
+
+# Local Databases & PostgreSQL Binaries
+*.db
+*.db-journal
+pgsql*
+pg_data*
+pgdata*
 
 # Flutter / Mobile
 mobile/.dart_tool/
