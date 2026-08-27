@@ -1,9 +1,10 @@
 """
-Hasta Bildirimleri, İletişim Tercihleri ve Profil API Uç Noktaları.
+Hasta Bildirimleri, İletişim Tercihleri, Profil, Doktorlar, Hizmetler ve Uygunluk API Uç Noktaları.
 """
 
+from datetime import date
 from typing import List, Any
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
@@ -11,10 +12,15 @@ from app.api.deps import mevcut_hasta_getir
 from app.services.appointment_service import hasta_profilini_getir
 from app.models.user import User
 from app.models.notification import Notification
+from app.models.doctor import Doctor
+from app.models.service import Service
 from app.schemas.notification import NotificationResponse, mask_recipient_value
 from app.schemas.patient_preference import PatientPreferenceResponse, PatientPreferenceUpdate
 from app.schemas.patient import PatientResponse, PatientUpdate
-from app.services import patient_preference_service
+from app.schemas.doctor import DoktorCevabi
+from app.schemas.service import HizmetCevabi
+from app.schemas.availability import MusaittikYaniti
+from app.services import patient_preference_service, clinic_service, availability_service
 from app.core.rate_limiter import check_rate_limit
 
 router = APIRouter()
@@ -52,6 +58,81 @@ def hasta_kendi_profilini_guncelle(
     db.commit()
     db.refresh(hasta)
     return hasta
+
+
+@router.get("/patients/me/doctors", response_model=List[DoktorCevabi])
+def hasta_kendi_klinik_doktorlarini_listele(
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_hasta_getir),
+) -> Any:
+    """
+    Oturum açmış hastanın kendi kliniğindeki aktif doktorları listeler.
+    Klinik kimliği doğrudan oturum açmış kullanıcıdan türetilir.
+    """
+    hasta = hasta_profilini_getir(db, kullanici=mevcut_kullanici)
+    return clinic_service.doktorlari_getir(db, klinik_id=hasta.clinic_id, sadece_aktif=True)
+
+
+@router.get("/patients/me/services", response_model=List[HizmetCevabi])
+def hasta_kendi_klinik_hizmetlerini_listele(
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_hasta_getir),
+) -> Any:
+    """
+    Oturum açmış hastanın kendi kliniğindeki aktif hizmetleri listeler.
+    Klinik kimliği doğrudan oturum açmış kullanıcıdan türetilir.
+    """
+    hasta = hasta_profilini_getir(db, kullanici=mevcut_kullanici)
+    return clinic_service.hizmetleri_getir(db, klinik_id=hasta.clinic_id, sadece_aktif=True)
+
+
+@router.get("/patients/me/availability", response_model=MusaittikYaniti)
+def hasta_kendi_klinik_randevu_musaitligini_getir(
+    doctor_id: int = Query(..., description="Seçilen doktor ID'si"),
+    service_id: int = Query(..., description="Seçilen hizmet ID'si"),
+    target_date: date = Query(..., alias="date", description="Randevu tarihi (YYYY-AA-GG)"),
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_hasta_getir),
+) -> Any:
+    """
+    Oturum açmış hastanın kendi kliniği için randevu uygunluk saatlerini hesaplar.
+    İstemciden clinic_id parametresi alınmaz; oturum açmış hastadan türetilir.
+    İstenen doktor ve hizmetin hastanın kliniğine ait olup olmadığı doğrulanır.
+    """
+    hasta = hasta_profilini_getir(db, kullanici=mevcut_kullanici)
+
+    # 1. Doktorun hastanın kliniğine ait ve aktif olduğunu doğrula
+    doktor = (
+        db.query(Doctor)
+        .filter(Doctor.id == doctor_id, Doctor.clinic_id == hasta.clinic_id, Doctor.is_active == True)
+        .first()
+    )
+    if not doktor:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seçilen doktor kliniğinizde bulunmamaktadır veya pasif durumdadır.",
+        )
+
+    # 2. Hizmetin hastanın kliniğine ait ve aktif olduğunu doğrula
+    hizmet = (
+        db.query(Service)
+        .filter(Service.id == service_id, Service.clinic_id == hasta.clinic_id, Service.is_active == True)
+        .first()
+    )
+    if not hizmet:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seçilen hizmet kliniğinizde bulunmamaktadır veya pasif durumdadır.",
+        )
+
+    # 3. Mevcut hesaplama motorunu çağır
+    return availability_service.uygun_randevu_saatlerini_getir(
+        db=db,
+        klinik_id=hasta.clinic_id,
+        doktor_id=doctor_id,
+        hizmet_id=service_id,
+        hedef_tarih=target_date,
+    )
 
 
 @router.get("/notifications/me", response_model=List[NotificationResponse])

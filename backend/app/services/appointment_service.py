@@ -72,12 +72,15 @@ def randevu_olustur(
         )
     hasta = hasta_profilini_getir(db, kullanici)
 
-    # Multi-tenant kontrolü: Hastanın bağlı olduğu klinik ile isteğin kliniği aynı olmalıdır
-    if hasta.clinic_id != randevu_veri.clinic_id:
+    # Multi-tenant kontrolü: clinic_id verilmemişse kullanıcının kliniği türetilir; verilmişse çakışma kontrol edilir
+    if randevu_veri.clinic_id is None:
+        randevu_veri.clinic_id = hasta.clinic_id
+    elif hasta.clinic_id != randevu_veri.clinic_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Farklı bir kliniğe ait randevu oluşturamazsınız.",
         )
+
 
     # 2. Kliniği doğrula
     klinik = (

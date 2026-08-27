@@ -14,9 +14,9 @@ from app.schemas.patient import PatientResponse
 class RandevuOlusturIstegi(BaseModel):
     """
     Hastanın yeni randevu oluşturma isteği.
-    Güvenlik: patient_id istemciden alınmaz, doğrulanan JWT kullanıcısından türetilir.
+    Güvenlik: patient_id ve clinic_id istemciden zorunlu alınmaz, doğrulanan JWT kullanıcısından türetilir.
     """
-    clinic_id: int
+    clinic_id: Optional[int] = None
     doctor_id: int
     service_id: int
     start_datetime: datetime
