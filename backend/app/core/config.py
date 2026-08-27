@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     # Oran Sınırlama (Rate Limiting)
     RATE_LIMIT_PER_MINUTE: int = 60
 
+    # Korumalı Kayıt Gizli Anahtarları (Protected Registration Secrets)
+    ADMIN_REGISTRATION_ID: Union[str, None] = "dev-admin-secret-2026"
+    STAFF_REGISTRATION_ID: Union[str, None] = "dev-staff-secret-2026"
+
+
     def veritabani_url_getir(self) -> str:
         """
         Geçerli veritabanı bağlantı dizesini döndürür.

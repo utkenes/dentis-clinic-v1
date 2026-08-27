@@ -1,18 +1,36 @@
 """
 Kimlik Doğrulama ve Kullanıcı Yönetimi İş Mantığı Servisi.
 
-Bu modül hasta kaydı, kullanıcı doğrulama ve klinik ilişkilendirme
-mantığını yönetir. Multi-tenant güvenlik kurallarına uygun hareket eder.
+Bu modül kullanıcı kaydı, rol kontrolü, gizli kod doğrulamaları,
+kullanıcı doğrulama ve klinik ilişkilendirme mantığını yönetir.
+Multi-tenant güvenlik kurallarına uygun hareket eder.
 """
 
+import secrets
 from typing import Optional
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 from app.models.clinic import Clinic
 from app.models.user import User, UserRole
 from app.models.patient import Patient
-from app.schemas.auth import HastaKayitIstegi
+from app.schemas.auth import KullaniciKayitIstegi, HastaKayitIstegi
 from app.core.security import sifre_hashle, sifre_dogrula
+from app.core.config import settings
+
+
+def resolve_clinic_by_registration_code(
+    db: Session, clinic_code: Optional[str]
+) -> Optional[Clinic]:
+    """
+    Klinik kayıt koduna (registration_code) göre aktif kliniği getirir.
+    """
+    if not clinic_code:
+        return None
+    return (
+        db.query(Clinic)
+        .filter(Clinic.registration_code == clinic_code, Clinic.is_active == True)
+        .first()
+    )
 
 
 def klinik_slug_veya_id_ile_getir(
@@ -52,15 +70,84 @@ def kullanici_email_ile_getir(
     return query.first()
 
 
-def hasta_kaydet(db: Session, kayit_veri: HastaKayitIstegi) -> User:
+def kullanici_kaydet(db: Session, kayit_veri: KullaniciKayitIstegi) -> User:
     """
-    Yeni bir hasta kullanıcısı ve hasta profilini atomik bir işlemle kaydeder.
-    E-posta adresi belirtilen klinikte zaten kayıtlı ise 400 Hatası fırlatır.
+    Yeni bir kullanıcı (PATIENT, STAFF veya ADMIN) hesabı ve ilgili profilini kaydeder.
+    
+    Güvenlik Kuralları:
+    1. İstemciden gelen dahili numeric `clinic_id` kesinlikle kabul edilmez.
+    2. ADMIN kaydı için geçerli `clinic_code` ve doğru `admin_registration_id` zorunludur.
+    3. STAFF kaydı için geçerli `clinic_code` ve doğru `staff_registration_id` zorunludur.
+    4. PATIENT kaydı için `clinic_code` verilmişse o klinik doğrulanır; verilmemişse varsayılan aktif klinik atanır.
     """
-    # 1. Hedef kliniği doğrula
-    klinik = klinik_slug_veya_id_ile_getir(
-        db, klinik_id=kayit_veri.clinic_id, klinik_slug=kayit_veri.clinic_slug
-    )
+    # 1. Rol Bazlı Güvenlik Kontrolleri & Klinik Çözümleme
+    klinik: Optional[Clinic] = None
+
+    if kayit_veri.role == UserRole.ADMIN:
+        if not kayit_veri.clinic_code:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Yönetici kaydı için Klinik Kodu zorunludur.",
+            )
+        
+        # ADMIN gizli kod doğrulama
+        admin_secret = settings.ADMIN_REGISTRATION_ID
+        if not admin_secret or not kayit_veri.admin_registration_id or not secrets.compare_digest(
+            kayit_veri.admin_registration_id, admin_secret
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Yönetici kaydı doğrulanamadı.",
+            )
+        
+        klinik = resolve_clinic_by_registration_code(db, kayit_veri.clinic_code)
+        if not klinik:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Geçersiz klinik kayıt kodu.",
+            )
+
+    elif kayit_veri.role == UserRole.STAFF:
+        if not kayit_veri.clinic_code:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Personel kaydı için Klinik Kodu zorunludur.",
+            )
+        
+        # STAFF gizli kod doğrulama
+        staff_secret = settings.STAFF_REGISTRATION_ID
+        if not staff_secret or not kayit_veri.staff_registration_id or not secrets.compare_digest(
+            kayit_veri.staff_registration_id, staff_secret
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Personel kaydı doğrulanamadı.",
+            )
+        
+        klinik = resolve_clinic_by_registration_code(db, kayit_veri.clinic_code)
+        if not klinik:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Geçersiz klinik kayıt kodu.",
+            )
+
+    else:
+        # UserRole.PATIENT
+        if kayit_veri.clinic_code:
+            klinik = resolve_clinic_by_registration_code(db, kayit_veri.clinic_code)
+            if not klinik:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Geçersiz klinik kayıt kodu.",
+                )
+        else:
+            # Varsayılan ilk aktif klinikle ilişkilendir
+            klinik = db.query(Clinic).filter(Clinic.is_active == True).first()
+            if not klinik:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Sistemde aktif klinik bulunamadı.",
+                )
 
     # 2. Aynı e-posta adresiyle aynı klinikte kayıtlı kullanıcı var mı kontrol et
     mevcut_kullanici = kullanici_email_ile_getir(db, email=kayit_veri.email, klinik_id=klinik.id)
@@ -75,26 +162,34 @@ def hasta_kaydet(db: Session, kayit_veri: HastaKayitIstegi) -> User:
         clinic_id=klinik.id,
         email=kayit_veri.email,
         password_hash=sifre_hashle(kayit_veri.password),
-        role=UserRole.PATIENT,
+        role=kayit_veri.role,
         is_active=True,
     )
     db.add(yeni_kullanici)
-    db.flush()  # yeni_kullanici.id elde etmek için flush edilir
+    db.flush()
 
-    # 4. Patient profilini oluştur
-    yeni_hasta = Patient(
-        clinic_id=klinik.id,
-        user_id=yeni_kullanici.id,
-        first_name=kayit_veri.first_name,
-        last_name=kayit_veri.last_name,
-        phone=kayit_veri.phone,
-        email=kayit_veri.email,
-    )
-    db.add(yeni_hasta)
+    # 4. PATIENT için Patient profilini oluştur
+    if kayit_veri.role == UserRole.PATIENT:
+        yeni_hasta = Patient(
+            clinic_id=klinik.id,
+            user_id=yeni_kullanici.id,
+            first_name=kayit_veri.first_name,
+            last_name=kayit_veri.last_name,
+            phone=kayit_veri.phone or "",
+            email=kayit_veri.email,
+        )
+        db.add(yeni_hasta)
 
     db.commit()
     db.refresh(yeni_kullanici)
     return yeni_kullanici
+
+
+def hasta_kaydet(db: Session, kayit_veri: HastaKayitIstegi) -> User:
+    """
+    Geriye dönük uyumluluk için hasta kaydı fonksiyonu wrapper'ı.
+    """
+    return kullanici_kaydet(db=db, kayit_veri=kayit_veri)
 
 
 def kullanici_kimlik_dogrula(

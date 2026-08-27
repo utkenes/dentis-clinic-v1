@@ -9,10 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 from app.db.session import veritabani_oturumu_al
-from app.schemas.auth import HastaKayitIstegi, GirisIstegi, KullaniciProfilCevabi
+from app.schemas.auth import KullaniciKayitIstegi, GirisIstegi, KullaniciProfilCevabi
 from app.schemas.token import Token
 from app.schemas.user import UserResponse
-from app.services.auth_service import hasta_kaydet, kullanici_kimlik_dogrula
+from app.services.auth_service import kullanici_kaydet, kullanici_kimlik_dogrula
 from app.core.security import erisim_tokeni_olustur
 from app.api.deps import mevcut_kullaniciyi_getir
 from app.models.user import User
@@ -21,14 +21,15 @@ router = APIRouter()
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def hasta_kayit_ol(
-    kayit_veri: HastaKayitIstegi,
+def kullanici_kayit_ol(
+    kayit_veri: KullaniciKayitIstegi,
     db: Session = Depends(veritabani_oturumu_al),
 ) -> Any:
     """
-    Mobil uygulama üzerinden yeni hasta kaydı oluşturur.
+    Yeni kullanıcı kaydı (Hasta, Personel veya Admin) oluşturur.
+    Dahili `clinic_id` kabul edilmez; klinik ilişkilendirmesi `clinic_code` ile çözümlenir.
     """
-    yeni_kullanici = hasta_kaydet(db=db, kayit_veri=kayit_veri)
+    yeni_kullanici = kullanici_kaydet(db=db, kayit_veri=kayit_veri)
     return yeni_kullanici
 
 

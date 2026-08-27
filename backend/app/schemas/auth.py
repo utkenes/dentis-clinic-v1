@@ -8,17 +8,25 @@ from app.models.user import UserRole
 from app.schemas.patient import PatientResponse
 
 
-class HastaKayitIstegi(BaseModel):
+class KullaniciKayitIstegi(BaseModel):
     """
-    Mobil uygulama üzerinden yeni hasta kaydı isteği.
+    Yeni kullanıcı kaydı isteği (Hasta, Personel veya Admin).
+    Güvenlik: clinic_id ve clinic_slug dışarıdan kabul edilmez.
+    Klinik ilişkilendirmesi yalnızca sunucu tarafında doğrulanmış `clinic_code` ile yapılır.
     """
     first_name: str
     last_name: str
-    phone: str
     email: EmailStr
     password: str
-    clinic_id: Optional[int] = None
-    clinic_slug: Optional[str] = None
+    role: UserRole = UserRole.PATIENT
+    clinic_code: Optional[str] = None
+    admin_registration_id: Optional[str] = None
+    staff_registration_id: Optional[str] = None
+    phone: Optional[str] = None
+
+
+# Geriye dönük uyumluluk için alias
+HastaKayitIstegi = KullaniciKayitIstegi
 
 
 class GirisIstegi(BaseModel):
