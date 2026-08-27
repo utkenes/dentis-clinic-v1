@@ -47,6 +47,8 @@ def bildirim_olustur(
     """
     Geriye dönük uyumluluk ve tekil kanal bildirimi oluşturma yardımcısı.
     İdempotency: UNIQUE(clinic_id, event_key, channel) denetimi yapılır.
+    DİKKAT: Alt seviye bildirim yardımcısı asla ana db.rollback() çağırarak çağıranın
+    ana veritabanı işlemini (transaction) bozmamalıdır. Savepoint (begin_nested) kullanılır.
     """
     if event_key:
         mevcut = (
@@ -81,11 +83,12 @@ def bildirim_olustur(
         provider_message_id=f"in_app_{event_key or 'direct'}" if is_in_app else None,
         is_read=False,
     )
-    db.add(bildirim)
+    
     try:
-        db.flush()
+        with db.begin_nested():
+            db.add(bildirim)
+            db.flush()
     except IntegrityError:
-        db.rollback()
         return (
             db.query(Notification)
             .filter(
@@ -193,15 +196,18 @@ def deliver_pending_notifications(
             notif.sent_at = simdi
             notif.provider_message_id = res.provider_message_id
             notif.failure_reason = None
+            guncellendi = True
         else:
             notif.status = NotificationStatus.FAILED.value
             notif.failed_at = simdi
             notif.failure_reason = res.failure_reason or "Provider delivery failed"
-
-        guncellendi = True
+            guncellendi = True
 
     if guncellendi:
-        db.commit()
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
 
 
 def retry_notification(

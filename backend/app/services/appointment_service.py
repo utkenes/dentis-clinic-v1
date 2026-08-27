@@ -261,20 +261,37 @@ def randevu_olustur(
             event_type="created",
             title="Randevu Oluşturuldu",
             body="Randevu talebiniz başarıyla alındı.",
-            custom_event_key="APPOINTMENT_CREATED",
+            custom_event_key=f"appointment:{yeni_randevu.id}:created",
         )
 
-        db.commit()
-        db.refresh(yeni_randevu)
+        try:
+            db.commit()
+            db.refresh(yeni_randevu)
+        except IntegrityError as e:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Bu randevu saati az önce başka bir hasta tarafından alındı. Lütfen başka bir saat seçin.",
+            ) from e
+        except Exception as e:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Randevu oluşturulurken sistemsel bir hata oluştu.",
+            ) from e
+
         notification_service.deliver_pending_notifications(db=db, notifications=notifications)
         return yeni_randevu
 
-    except (IntegrityError, DBAPIError) as e:
+    except HTTPException:
+        raise
+    except Exception as e:
         db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Randevu çakışması veya veri tabanı çakışma hatası oluştu.",
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Randevu oluşturulurken sistemsel bir veritabanı hatası oluştu.",
         ) from e
+
 
 
 def randevularimi_getir(db: Session, kullanici: User) -> List[Appointment]:
@@ -364,8 +381,9 @@ def randevu_iptal_et(
         event_type="cancelled",
         title="Randevu İptal Edildi",
         body="Randevunuz başarıyla iptal edilmiştir.",
-        custom_event_key="APPOINTMENT_CANCELLED",
+        custom_event_key=f"appointment:{randevu.id}:cancelled",
     )
+
 
     db.commit()
     db.refresh(randevu)
@@ -444,8 +462,9 @@ def randevu_durumu_guncelle(
         event_type=yeni_durum.value.lower(),
         title=title,
         body=body,
-        custom_event_key=f"APPOINTMENT_{yeni_durum.value}",
+        custom_event_key=f"appointment:{randevu.id}:{yeni_durum.value.lower()}",
     )
+
 
     db.commit()
     db.refresh(randevu)
