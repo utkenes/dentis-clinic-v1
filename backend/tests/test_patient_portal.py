@@ -1,13 +1,15 @@
 """
-Hasta Portalı API, Doktor/Hizmet/Uygunluk ve Güvenlik/İzolasyon Testleri.
+Hasta Portalı API, Doktor/Hizmet/Uygunluk, Bildirim İdempotentliği ve Çakışma Testleri.
 """
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from fastapi import status
 from app.core.security import erisim_tokeni_olustur
 from app.models.user import UserRole
 from app.models.doctor import Doctor
 from app.models.service import Service
+from app.models.schedule import DoctorSchedule
+from app.models.notification import Notification
 
 
 # 1. GET /api/v1/patients/me returns authenticated patient profile
@@ -67,7 +69,6 @@ def test_hasta_kendi_klinik_randevu_musaitligini_hesaplayabilir(client, test_db,
     test_db.add_all([doktor_a, hizmet_a])
     test_db.commit()
 
-
     token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -104,7 +105,56 @@ def test_hasta_baska_klinigin_doktoruna_musaitlik_sorgulayamaz(client, test_db, 
     assert resp.status_code == status.HTTP_400_BAD_REQUEST
 
 
-# 6. GET /api/v1/appointments/me lists patient own appointments
+# 6. Notification event key regression test: sequential appointment creation works without constraint error
+def test_ardisik_randevu_olusturma_bildirim_ve_id_cakismasi_olmadan_basarilidir(client, test_db, ornek_kullanicilar, ornek_klinikler):
+    hasta_a = ornek_kullanicilar["hasta_a"]
+    klinik_a = ornek_klinikler["klinik_a"]
+
+    doktor_a = Doctor(clinic_id=klinik_a.id, first_name="Kemal", last_name="Ak", specialty="Çene Cerrahisi", is_active=True)
+    hizmet_a = Service(clinic_id=klinik_a.id, name="Çekim", duration_minutes=30, is_active=True)
+    doktor_a.services.append(hizmet_a)
+    test_db.add_all([doktor_a, hizmet_a])
+    test_db.commit()
+
+    # Doktor için çalışma saatleri ekle
+    for g in range(7):
+        sch = DoctorSchedule(clinic_id=klinik_a.id, doctor_id=doktor_a.id, day_of_week=g, start_time=datetime.strptime("08:00", "%H:%M").time(), end_time=datetime.strptime("18:00", "%H:%M").time(), is_active=True)
+        test_db.add(sch)
+    test_db.commit()
+
+    token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
+    headers = {"Authorization": f"Bearer {token}"}
+
+    gecerli_tarih = (datetime.now(timezone.utc) + timedelta(days=5)).replace(hour=10, minute=0, second=0, microsecond=0).isoformat()
+    gecerli_tarih2 = (datetime.now(timezone.utc) + timedelta(days=5)).replace(hour=11, minute=0, second=0, microsecond=0).isoformat()
+
+    # Randevu 1 oluştur
+    resp1 = client.post(
+        "/api/v1/appointments",
+        json={"doctor_id": doktor_a.id, "service_id": hizmet_a.id, "start_datetime": gecerli_tarih},
+        headers=headers,
+    )
+    assert resp1.status_code == status.HTTP_201_CREATED
+
+    # Randevu 2 oluştur (Aynı klinikte ardışık 2. randevu)
+    resp2 = client.post(
+        "/api/v1/appointments",
+        json={"doctor_id": doktor_a.id, "service_id": hizmet_a.id, "start_datetime": gecerli_tarih2},
+        headers=headers,
+    )
+    assert resp2.status_code == status.HTTP_201_CREATED
+
+    # İki randevunun da veritabanında varlığı ve bildirimlerin oluşturulduğu doğrulanır
+    r1_id = resp1.json()["id"]
+    r2_id = resp2.json()["id"]
+    notifs = test_db.query(Notification).filter(Notification.clinic_id == klinik_a.id).all()
+    assert len(notifs) >= 2
+    event_keys = [n.event_key for n in notifs]
+    assert f"appointment:{r1_id}:created" in event_keys
+    assert f"appointment:{r2_id}:created" in event_keys
+
+
+# 7. GET /api/v1/appointments/me lists patient own appointments
 def test_hasta_kendi_randevularini_listeler(client, ornek_kullanicilar):
     hasta_a = ornek_kullanicilar["hasta_a"]
     token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
@@ -115,7 +165,7 @@ def test_hasta_kendi_randevularini_listeler(client, ornek_kullanicilar):
     assert isinstance(response.json(), list)
 
 
-# 7. Patient A cannot access Patient B's appointment detail
+# 8. Patient A cannot access Patient B's appointment detail
 def test_hasta_baskasinin_randevu_detayina_erisemez(client, test_db, ornek_kullanicilar, ornek_klinikler):
     hasta_a = ornek_kullanicilar["hasta_a"]
     hasta_b = ornek_kullanicilar["hasta_b"]
@@ -123,15 +173,14 @@ def test_hasta_baskasinin_randevu_detayina_erisemez(client, test_db, ornek_kulla
     klinik_b = ornek_klinikler["klinik_b"]
 
     from app.models.appointment import Appointment, AppointmentStatus
-    from datetime import datetime, timedelta
 
     randevu_b = Appointment(
         clinic_id=klinik_b.id,
         patient_id=hasta_b_profili.id,
         doctor_id=1,
         service_id=1,
-        start_datetime=datetime.now() + timedelta(days=2),
-        end_datetime=datetime.now() + timedelta(days=2, hours=1),
+        start_datetime=datetime.now(timezone.utc) + timedelta(days=2),
+        end_datetime=datetime.now(timezone.utc) + timedelta(days=2, hours=1),
         status=AppointmentStatus.PENDING,
     )
     test_db.add(randevu_b)
@@ -145,7 +194,7 @@ def test_hasta_baskasinin_randevu_detayina_erisemez(client, test_db, ornek_kulla
     assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
-# 8. PATIENT role cannot access ADMIN endpoints
+# 9. PATIENT role cannot access ADMIN endpoints
 def test_hasta_admin_uc_noktalarina_erisemez(client, ornek_kullanicilar):
     hasta_a = ornek_kullanicilar["hasta_a"]
     token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
@@ -160,7 +209,7 @@ def test_hasta_admin_uc_noktalarina_erisemez(client, ornek_kullanicilar):
     assert resp2.status_code == status.HTTP_403_FORBIDDEN
 
 
-# 9. Communication preferences GET and PATCH
+# 10. Communication preferences GET and PATCH
 def test_hasta_iletisim_tercihlerini_yonetebilir(client, ornek_kullanicilar):
     hasta_a = ornek_kullanicilar["hasta_a"]
     token = erisim_tokeni_olustur(veri={"sub": str(hasta_a.id), "role": hasta_a.role.value})
