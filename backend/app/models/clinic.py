@@ -17,6 +17,8 @@ class Clinic(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    registration_code: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+
     logo_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     primary_color: Mapped[str] = mapped_column(String(20), default="#0EA5E9")
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)

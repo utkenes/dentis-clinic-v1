@@ -37,6 +37,7 @@ def seed_verilerini_yukle():
             bal_dental = Clinic(
                 name="Bal Dental Clinic",
                 slug="bal-dental",
+                registration_code="DENTIS-BALD-2026",
                 logo_url="https://images.unsplash.com/photo-1629909613654-28e377c37b09?w=300",
                 primary_color="#0EA5E9",
                 phone="+90 212 555 0199",
@@ -46,9 +47,13 @@ def seed_verilerini_yukle():
             )
             db.add(bal_dental)
             db.flush()
-            print(f"Klinik oluşturuldu: {bal_dental.name} (ID: {bal_dental.id})")
+            print(f"Klinik oluşturuldu: {bal_dental.name} (ID: {bal_dental.id}, Kod: {bal_dental.registration_code})")
         else:
-            print(f"Klinik zaten mevcut: {bal_dental.name}")
+            if not bal_dental.registration_code:
+                bal_dental.registration_code = "DENTIS-BALD-2026"
+                db.flush()
+            print(f"Klinik zaten mevcut: {bal_dental.name} (Kod: {bal_dental.registration_code})")
+
 
         # 2. Admin Hesabı
         admin_user = db.query(User).filter(User.email == "admin@baldental.com").first()
