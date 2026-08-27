@@ -1,5 +1,5 @@
 """
-Hasta Bildirimleri ve İletişim Tercihleri API Uç Noktaları.
+Hasta Bildirimleri, İletişim Tercihleri ve Profil API Uç Noktaları.
 """
 
 from typing import List, Any
@@ -13,10 +13,45 @@ from app.models.user import User
 from app.models.notification import Notification
 from app.schemas.notification import NotificationResponse, mask_recipient_value
 from app.schemas.patient_preference import PatientPreferenceResponse, PatientPreferenceUpdate
+from app.schemas.patient import PatientResponse, PatientUpdate
 from app.services import patient_preference_service
 from app.core.rate_limiter import check_rate_limit
 
 router = APIRouter()
+
+
+@router.get("/patients/me", response_model=PatientResponse)
+def hasta_kendi_profilini_getir(
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_hasta_getir),
+) -> Any:
+    """
+    Oturum açmış hastanın kendi profil bilgilerini getirir.
+    """
+    return hasta_profilini_getir(db, kullanici=mevcut_kullanici)
+
+
+@router.patch("/patients/me", response_model=PatientResponse)
+def hasta_kendi_profilini_guncelle(
+    profil_veri: PatientUpdate,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_hasta_getir),
+) -> Any:
+    """
+    Oturum açmış hastanın ad, soyad ve telefon bilgilerini güvenli bir şekilde günceller.
+    """
+    hasta = hasta_profilini_getir(db, kullanici=mevcut_kullanici)
+
+    if profil_veri.first_name is not None:
+        hasta.first_name = profil_veri.first_name.strip()
+    if profil_veri.last_name is not None:
+        hasta.last_name = profil_veri.last_name.strip()
+    if profil_veri.phone is not None:
+        hasta.phone = profil_veri.phone.strip()
+
+    db.commit()
+    db.refresh(hasta)
+    return hasta
 
 
 @router.get("/notifications/me", response_model=List[NotificationResponse])
