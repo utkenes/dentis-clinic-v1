@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CalendarPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { useAuth } from '../../lib/auth/AuthContext';
-import { doctorsApi } from '../../lib/api/doctorsApi';
-import { servicesApi } from '../../lib/api/servicesApi';
+import { patientsApi, SlotInfo } from '../../lib/api/patientsApi';
 import { appointmentsApi } from '../../lib/api/appointmentsApi';
 import { Doctor, Service } from '../../types';
 import { Input } from '../../components/ui/Input';
@@ -13,10 +11,7 @@ import { Card } from '../../components/ui/Card';
 import { Spinner } from '../../components/ui/Spinner';
 
 export const PatientBookAppointmentPage: React.FC = () => {
-  const { user } = useAuth();
   const navigate = useNavigate();
-
-  const clinicId = user?.clinic_id || 1;
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -25,8 +20,8 @@ export const PatientBookAppointmentPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<string>(
     new Date().toISOString().split('T')[0]
   );
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
-  const [selectedSlot, setSelectedSlot] = useState<string>('');
+  const [availableSlots, setAvailableSlots] = useState<SlotInfo[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<SlotInfo | null>(null);
   const [notes, setNotes] = useState<string>('');
 
   const [loadingData, setLoadingData] = useState(true);
@@ -39,8 +34,8 @@ export const PatientBookAppointmentPage: React.FC = () => {
     const loadInitialData = async () => {
       try {
         const [docsData, servsData] = await Promise.all([
-          doctorsApi.getPublicDoctors(clinicId),
-          servicesApi.getPublicServices(clinicId),
+          patientsApi.getMyDoctors(),
+          patientsApi.getMyServices(),
         ]);
         setDoctors(docsData);
         setServices(servsData);
@@ -53,7 +48,7 @@ export const PatientBookAppointmentPage: React.FC = () => {
       }
     };
     loadInitialData();
-  }, [clinicId]);
+  }, []);
 
   useEffect(() => {
     const fetchSlots = async () => {
@@ -61,24 +56,23 @@ export const PatientBookAppointmentPage: React.FC = () => {
       setLoadingSlots(true);
       setError(null);
       setAvailableSlots([]);
-      setSelectedSlot('');
+      setSelectedSlot(null);
 
       try {
-        const res = await appointmentsApi.getAvailability(
-          clinicId,
+        const res = await patientsApi.getMyAvailability(
           Number(selectedDoctorId),
           Number(selectedServiceId),
           selectedDate
         );
-        setAvailableSlots(res.available_slots || []);
+        setAvailableSlots(res.slots || []);
       } catch (err: any) {
-        setError(err.response?.data?.detail || 'Uygun saatler hesaplanamadı.');
+        setError(err.response?.data?.detail || 'Uygun saatler yüklenemedi.');
       } finally {
         setLoadingSlots(false);
       }
     };
     fetchSlots();
-  }, [clinicId, selectedDoctorId, selectedServiceId, selectedDate]);
+  }, [selectedDoctorId, selectedServiceId, selectedDate]);
 
   const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,12 +85,10 @@ export const PatientBookAppointmentPage: React.FC = () => {
     setSubmitting(true);
 
     try {
-      // Slot format HH:MM -> full ISO string YYYY-MM-DDTHH:MM:00
-      const startDateTime = `${selectedDate}T${selectedSlot}:00`;
       await appointmentsApi.createAppointment({
         doctor_id: Number(selectedDoctorId),
         service_id: Number(selectedServiceId),
-        start_datetime: startDateTime,
+        start_datetime: selectedSlot.start_datetime,
         notes: notes.trim() || undefined,
       });
 
@@ -108,6 +100,15 @@ export const PatientBookAppointmentPage: React.FC = () => {
       setError(err.response?.data?.detail || 'Randevu oluşturulurken bir hata oluştu.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const formatSlotTime = (isoString: string) => {
+    try {
+      const dt = new Date(isoString);
+      return dt.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return isoString;
     }
   };
 
@@ -193,24 +194,27 @@ export const PatientBookAppointmentPage: React.FC = () => {
               </div>
             ) : availableSlots.length > 0 ? (
               <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                {availableSlots.map((slot) => (
-                  <button
-                    key={slot}
-                    type="button"
-                    onClick={() => setSelectedSlot(slot)}
-                    className={`py-2 px-3 rounded-lg border text-sm font-medium transition-colors ${
-                      selectedSlot === slot
-                        ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
-                        : 'bg-white text-gray-700 border-gray-300 hover:border-sky-500 hover:text-sky-600'
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                ))}
+                {availableSlots.map((slot) => {
+                  const isSelected = selectedSlot?.start_datetime === slot.start_datetime;
+                  return (
+                    <button
+                      key={slot.start_datetime}
+                      type="button"
+                      onClick={() => setSelectedSlot(slot)}
+                      className={`py-2 px-3 rounded-lg border text-sm font-medium transition-colors ${
+                        isSelected
+                          ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                          : 'bg-white text-gray-700 border-gray-300 hover:border-sky-500 hover:text-sky-600'
+                      }`}
+                    >
+                      {formatSlotTime(slot.start_datetime)}
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <p className="text-sm text-gray-500 py-2">
-                Seçilen tarih ve şartlarda uygun randevu saati bulunamadı.
+                Bu tarih için uygun randevu saati bulunmuyor.
               </p>
             )}
           </div>
