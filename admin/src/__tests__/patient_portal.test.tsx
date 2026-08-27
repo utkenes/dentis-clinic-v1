@@ -8,8 +8,6 @@ import { PatientProfilePage } from '../features/patient/PatientProfilePage';
 import { PatientPreferencesPage } from '../features/patient/PatientPreferencesPage';
 import { appointmentsApi } from '../lib/api/appointmentsApi';
 import { patientsApi } from '../lib/api/patientsApi';
-import { doctorsApi } from '../lib/api/doctorsApi';
-import { servicesApi } from '../lib/api/servicesApi';
 import { UserRole } from '../types';
 
 vi.mock('../lib/auth/AuthContext', () => ({
@@ -49,20 +47,11 @@ vi.mock('../lib/api/patientsApi', () => ({
   patientsApi: {
     getMyProfile: vi.fn(),
     updateMyProfile: vi.fn(),
+    getMyDoctors: vi.fn(),
+    getMyServices: vi.fn(),
+    getMyAvailability: vi.fn(),
     getMyPreferences: vi.fn(),
     updateMyPreferences: vi.fn(),
-  },
-}));
-
-vi.mock('../lib/api/doctorsApi', () => ({
-  doctorsApi: {
-    getPublicDoctors: vi.fn(),
-  },
-}));
-
-vi.mock('../lib/api/servicesApi', () => ({
-  servicesApi: {
-    getPublicServices: vi.fn(),
   },
 }));
 
@@ -85,13 +74,24 @@ describe('Patient Portal Frontend Component & Guard Suite', () => {
     expect(screen.getByText(/Hızlı İşlemler/i)).toBeInTheDocument();
   });
 
-  it('renders Patient Appointment Booking page options', async () => {
-    (doctorsApi.getPublicDoctors as any).mockResolvedValueOnce([
+  it('renders Patient Appointment Booking page options and available slots', async () => {
+    (patientsApi.getMyDoctors as any).mockResolvedValueOnce([
       { id: 1, first_name: 'Selin', last_name: 'Demir', specialty: 'Diş Hekimi' },
     ]);
-    (servicesApi.getPublicServices as any).mockResolvedValueOnce([
+    (patientsApi.getMyServices as any).mockResolvedValueOnce([
       { id: 1, name: 'Diş Muayenesi', duration_minutes: 30 },
     ]);
+    (patientsApi.getMyAvailability as any).mockResolvedValueOnce({
+      date: '2026-08-27',
+      clinic_id: 1,
+      doctor_id: 1,
+      service_id: 1,
+      duration_minutes: 30,
+      slots: [
+        { start_datetime: '2026-08-27T09:00:00Z', end_datetime: '2026-08-27T09:30:00Z' },
+        { start_datetime: '2026-08-27T09:30:00Z', end_datetime: '2026-08-27T10:00:00Z' },
+      ],
+    });
 
     render(
       <BrowserRouter>
