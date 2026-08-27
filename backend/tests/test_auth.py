@@ -35,7 +35,7 @@ def test_hasta_kaydi_basarili(client, ornek_klinikler):
         "phone": "05331112233",
         "email": "mehmet@example.com",
         "password": "GuvenliSifre123!",
-        "clinic_id": klinik_a.id,
+        "clinic_code": klinik_a.registration_code,
     }
     response = client.post("/api/v1/auth/register", json=payload)
     assert response.status_code == status.HTTP_201_CREATED
@@ -55,11 +55,12 @@ def test_tekrar_eden_eposta_kaydi_reddedilir(client, ornek_klinikler, ornek_kull
         "phone": "05339998877",
         "email": hasta_a.email,  # Zaten kayıtlı e-posta
         "password": "YeniSifre123!",
-        "clinic_id": klinik_a.id,
+        "clinic_code": klinik_a.registration_code,
     }
     response = client.post("/api/v1/auth/register", json=payload)
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert "zaten kayıtlı" in response.json()["detail"]
+
 
 
 # Test 3: Correct login succeeds.

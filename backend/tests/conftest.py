@@ -62,13 +62,14 @@ def ornek_klinikler(test_db):
     """
     Testler için iki farklı klinik oluşturur (Klinik A ve Klinik B).
     """
-    klinik_a = Clinic(name="Klinik A Dental", slug="klinik-a", primary_color="#0EA5E9")
-    klinik_b = Clinic(name="Klinik B Dental", slug="klinik-b", primary_color="#10B981")
+    klinik_a = Clinic(name="Klinik A Dental", slug="klinik-a", registration_code="KLINIK-A-CODE", primary_color="#0EA5E9")
+    klinik_b = Clinic(name="Klinik B Dental", slug="klinik-b", registration_code="KLINIK-B-CODE", primary_color="#10B981")
     test_db.add_all([klinik_a, klinik_b])
     test_db.commit()
     test_db.refresh(klinik_a)
     test_db.refresh(klinik_b)
     return {"klinik_a": klinik_a, "klinik_b": klinik_b}
+
 
 
 @pytest.fixture

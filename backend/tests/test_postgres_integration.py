@@ -25,7 +25,8 @@ def test_postgres_runtime_connection_and_admin_auth():
 
         # Check Alembic version table in PostgreSQL
         alembic_ver = conn.execute(text("SELECT version_num FROM alembic_version;")).scalar()
-        assert alembic_ver == "005_phase11_clinical_domain"
+        assert alembic_ver == "006_add_registration_code_to_clinics"
+
 
 
 def test_postgres_admin_login_credentials():
