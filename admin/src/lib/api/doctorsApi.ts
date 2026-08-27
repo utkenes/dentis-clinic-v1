@@ -6,6 +6,11 @@ export const doctorsApi = {
     const response = await apiClient.get<Doctor[]>('/admin/doctors');
     return response.data;
   },
+  getPublicDoctors: async (clinicId: number): Promise<Doctor[]> => {
+    const response = await apiClient.get<Doctor[]>(`/clinics/${clinicId}/doctors`);
+    return response.data;
+  },
+
   getDoctorById: async (id: number): Promise<Doctor> => {
     const response = await apiClient.get<Doctor>(`/admin/doctors/${id}`);
     return response.data;

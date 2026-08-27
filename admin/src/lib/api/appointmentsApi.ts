@@ -12,8 +12,26 @@ export const appointmentsApi = {
     const response = await apiClient.get<Appointment[]>('/admin/appointments', { params });
     return response.data;
   },
+  getMyAppointments: async (): Promise<Appointment[]> => {
+    const response = await apiClient.get<Appointment[]>('/appointments/me');
+    return response.data;
+  },
   getAppointmentById: async (id: number): Promise<Appointment> => {
     const response = await apiClient.get<Appointment>(`/appointments/${id}`);
+    return response.data;
+  },
+  createAppointment: async (data: { doctor_id: number; service_id: number; start_datetime: string; notes?: string }): Promise<Appointment> => {
+    const response = await apiClient.post<Appointment>('/appointments', data);
+    return response.data;
+  },
+  cancelAppointment: async (id: number): Promise<Appointment> => {
+    const response = await apiClient.post<Appointment>(`/appointments/${id}/cancel`);
+    return response.data;
+  },
+  getAvailability: async (clinicId: number, doctorId: number, serviceId: number, dateStr: string): Promise<{ available_slots: string[] }> => {
+    const response = await apiClient.get<{ available_slots: string[] }>(`/${clinicId}/availability`, {
+      params: { doctor_id: doctorId, service_id: serviceId, date: dateStr },
+    });
     return response.data;
   },
   updateStatus: async (id: number, status: AppointmentStatus): Promise<Appointment> => {

@@ -6,6 +6,11 @@ export const servicesApi = {
     const response = await apiClient.get<Service[]>('/admin/services');
     return response.data;
   },
+  getPublicServices: async (clinicId: number): Promise<Service[]> => {
+    const response = await apiClient.get<Service[]>(`/clinics/${clinicId}/services`);
+    return response.data;
+  },
+
   getServiceById: async (id: number): Promise<Service> => {
     const response = await apiClient.get<Service>(`/admin/services/${id}`);
     return response.data;

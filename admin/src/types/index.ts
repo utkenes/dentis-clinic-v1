@@ -19,7 +19,9 @@ export interface User {
   clinic_id?: number | null;
   is_active: boolean;
   created_at: string;
+  patient_profile?: Patient | null;
 }
+
 
 export interface RegisterRequest {
   first_name: string;

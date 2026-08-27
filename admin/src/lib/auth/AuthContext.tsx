@@ -8,7 +8,7 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
+  login: (email: string, pass: string) => Promise<User>;
   logout: () => void;
   refetchUser: () => Promise<void>;
 }
@@ -30,12 +30,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     try {
       const currentUser = await authApi.getMe();
-      if (currentUser.role === UserRole.PATIENT) {
-        localStorage.removeItem('dentis_admin_token');
-        setUser(null);
-        setToken(null);
-        throw new Error('Hasta hesaplarının yönetim paneline erişim yetkisi yoktur.');
-      }
       setUser(currentUser);
       setToken(storedToken);
     } catch (err) {
@@ -52,7 +46,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     fetchCurrentUser().catch(() => {});
   }, []);
 
-  const login = async (email: string, pass: string) => {
+  const login = async (email: string, pass: string): Promise<User> => {
     setIsLoading(true);
     try {
       const res = await authApi.login(email, pass);
@@ -60,13 +54,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setToken(res.access_token);
 
       const currentUser = await authApi.getMe();
-      if (currentUser.role === UserRole.PATIENT) {
-        localStorage.removeItem('dentis_admin_token');
-        setUser(null);
-        setToken(null);
-        throw new Error('Hasta hesaplarının yönetim paneline erişim yetkisi yoktur.');
-      }
       setUser(currentUser);
+      return currentUser;
     } catch (error) {
       localStorage.removeItem('dentis_admin_token');
       setUser(null);
@@ -89,7 +78,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         user,
         role: user?.role || null,
         token,
-        isAuthenticated: !!user && (user.role === UserRole.ADMIN || user.role === UserRole.STAFF),
+        isAuthenticated: !!user,
         isLoading,
         login,
         logout,
