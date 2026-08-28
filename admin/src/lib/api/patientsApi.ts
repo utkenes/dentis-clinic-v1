@@ -49,6 +49,11 @@ export const patientsApi = {
     const response = await apiClient.get<Service[]>('/patients/me/services');
     return response.data;
   },
+  getMyDoctorServices: async (doctorId: number): Promise<Service[]> => {
+    const response = await apiClient.get<Service[]>(`/patients/me/doctors/${doctorId}/services`);
+    return response.data;
+  },
+
   getMyAvailability: async (
     doctorId: number,
     serviceId: number,

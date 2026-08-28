@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Doctor } from '../../types';
 import { doctorsApi } from '../../lib/api/doctorsApi';
+import { servicesApi } from '../../lib/api/servicesApi';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
@@ -21,7 +22,15 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
   const [lastName, setLastName] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [bio, setBio] = useState('');
+  const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
+  const [createDefaultSchedule, setCreateDefaultSchedule] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const { data: allServices = [] } = useQuery({
+    queryKey: ['services'],
+    queryFn: () => servicesApi.getServices(),
+    enabled: isOpen,
+  });
 
   useEffect(() => {
     if (doctor) {
@@ -29,11 +38,14 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
       setLastName(doctor.last_name || '');
       setSpecialty(doctor.specialty || '');
       setBio(doctor.bio || '');
+      setSelectedServiceIds(doctor.services ? doctor.services.map((s) => s.id) : []);
     } else {
       setFirstName('');
       setLastName('');
       setSpecialty('');
       setBio('');
+      setSelectedServiceIds([]);
+      setCreateDefaultSchedule(true);
     }
     setErrorMsg(null);
   }, [doctor, isOpen]);
@@ -46,6 +58,7 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
           last_name: lastName,
           specialty,
           bio,
+          service_ids: selectedServiceIds,
         });
       } else {
         return doctorsApi.createDoctor({
@@ -53,6 +66,8 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
           last_name: lastName,
           specialty,
           bio,
+          service_ids: selectedServiceIds,
+          create_default_schedule: createDefaultSchedule,
         });
       }
     },
@@ -65,6 +80,12 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
       setErrorMsg(msg);
     },
   });
+
+  const handleToggleService = (serviceId: number) => {
+    setSelectedServiceIds((prev) =>
+      prev.includes(serviceId) ? prev.filter((id) => id !== serviceId) : [...prev, serviceId]
+    );
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -119,13 +140,58 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
         <div className="w-full">
           <label className="block text-sm font-medium text-gray-700 mb-1">Biyografi / Açıklama</label>
           <textarea
-            rows={3}
+            rows={2}
             className="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
             value={bio}
             onChange={(e) => setBio(e.target.value)}
             placeholder="Doktor tecrübesi ve özgeçmiş bilgisi..."
           />
         </div>
+
+        {/* Verdiği Hizmetler Seçimi */}
+        <div className="space-y-2 pt-2 border-t border-gray-100">
+          <label className="block text-sm font-semibold text-gray-900">
+            Verdiği Hizmetler
+          </label>
+          <div className="max-h-40 overflow-y-auto space-y-1.5 border border-gray-200 p-2.5 rounded-xl bg-gray-50/50">
+            {allServices.length === 0 ? (
+              <p className="text-xs text-gray-500">Henüz klinik hizmeti eklenmemiş.</p>
+            ) : (
+              allServices.map((service) => {
+                const isChecked = selectedServiceIds.includes(service.id);
+                return (
+                  <label
+                    key={service.id}
+                    className="flex items-center gap-2.5 text-xs text-gray-800 cursor-pointer p-1.5 rounded hover:bg-white transition-colors"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => handleToggleService(service.id)}
+                      className="w-4 h-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500"
+                    />
+                    <span className="font-medium">{service.name} ({service.duration_minutes} dk)</span>
+                  </label>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Varsayılan Çalışma Saatleri (Sadece Yeni Doktor Oluşturulurken) */}
+        {!isEdit && (
+          <div className="pt-2 border-t border-gray-100">
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-800 font-medium">
+              <input
+                type="checkbox"
+                checked={createDefaultSchedule}
+                onChange={(e) => setCreateDefaultSchedule(e.target.checked)}
+                className="w-4 h-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500"
+              />
+              <span>Varsayılan çalışma saatlerini oluştur (Pazartesi-Cuma 09:00-17:00)</span>
+            </label>
+          </div>
+        )}
 
         <div className="pt-4 border-t border-gray-100 flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>

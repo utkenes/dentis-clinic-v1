@@ -25,24 +25,23 @@ export const PatientBookAppointmentPage: React.FC = () => {
   const [notes, setNotes] = useState<string>('');
 
   const [loadingData, setLoadingData] = useState(true);
+  const [loadingServices, setLoadingServices] = useState(false);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
+  // 1. Initial Load: Fetch active doctors for patient's clinic
   useEffect(() => {
     const loadInitialData = async () => {
       try {
-        const [docsData, servsData] = await Promise.all([
-          patientsApi.getMyDoctors(),
-          patientsApi.getMyServices(),
-        ]);
+        const docsData = await patientsApi.getMyDoctors();
         setDoctors(docsData);
-        setServices(servsData);
-        if (docsData.length > 0) setSelectedDoctorId(String(docsData[0].id));
-        if (servsData.length > 0) setSelectedServiceId(String(servsData[0].id));
+        if (docsData.length > 0) {
+          setSelectedDoctorId(String(docsData[0].id));
+        }
       } catch (err: any) {
-        setError(err.response?.data?.detail || 'Doktor ve hizmet bilgileri yüklenemedi.');
+        setError(err.response?.data?.detail || 'Doktor bilgileri yüklenemedi.');
       } finally {
         setLoadingData(false);
       }
@@ -50,6 +49,36 @@ export const PatientBookAppointmentPage: React.FC = () => {
     loadInitialData();
   }, []);
 
+  // 2. Dependent Load: When selectedDoctorId changes, fetch THAT doctor's active services
+  useEffect(() => {
+    const fetchDoctorServices = async () => {
+      if (!selectedDoctorId) {
+        setServices([]);
+        setSelectedServiceId('');
+        return;
+      }
+
+      setLoadingServices(true);
+      setSelectedServiceId('');
+      setSelectedSlot(null);
+      setAvailableSlots([]);
+
+      try {
+        const docServices = await patientsApi.getMyDoctorServices(Number(selectedDoctorId));
+        setServices(docServices);
+        if (docServices.length > 0) {
+          setSelectedServiceId(String(docServices[0].id));
+        }
+      } catch (err: any) {
+        setError(err.response?.data?.detail || 'Doktor hizmetleri yüklenemedi.');
+      } finally {
+        setLoadingServices(false);
+      }
+    };
+    fetchDoctorServices();
+  }, [selectedDoctorId]);
+
+  // 3. Load Slots: When Doctor + Service + Date are all valid
   useEffect(() => {
     const fetchSlots = async () => {
       if (!selectedDoctorId || !selectedServiceId || !selectedDate) return;
@@ -76,7 +105,6 @@ export const PatientBookAppointmentPage: React.FC = () => {
 
   const handleDoctorSelect = (doctorIdStr: string) => {
     setSelectedDoctorId(doctorIdStr);
-    setSelectedSlot(null);
   };
 
   const handleBookingSubmit = async (e: React.FormEvent) => {
@@ -214,18 +242,33 @@ export const PatientBookAppointmentPage: React.FC = () => {
 
           {/* Step 2 & 3: Service & Date Selection */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <Select
-              label="2. Hizmet Seçimi"
-              value={selectedServiceId}
-              onChange={(e) => {
-                setSelectedServiceId(e.target.value);
-                setSelectedSlot(null);
-              }}
-              options={services.map((s) => ({
-                value: s.id,
-                label: `${s.name} (${s.duration_minutes} dk)`,
-              }))}
-            />
+            <div>
+              {loadingServices ? (
+                <div className="py-4 text-center text-sm text-gray-500">
+                  <Spinner size="sm" /> Hizmetler yükleniyor...
+                </div>
+              ) : services.length > 0 ? (
+                <Select
+                  label="2. Hizmet Seçimi"
+                  value={selectedServiceId}
+                  onChange={(e) => {
+                    setSelectedServiceId(e.target.value);
+                    setSelectedSlot(null);
+                  }}
+                  options={services.map((s) => ({
+                    value: s.id,
+                    label: `${s.name} (${s.duration_minutes} dk)`,
+                  }))}
+                />
+              ) : (
+                <div className="space-y-1">
+                  <label className="block text-sm font-semibold text-gray-900">2. Hizmet Seçimi</label>
+                  <p className="text-xs text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200 font-medium">
+                    Bu doktor için tanımlanmış hizmet bulunmamaktadır.
+                  </p>
+                </div>
+              )}
+            </div>
 
             <Input
               label="3. Randevu Tarihi"
@@ -237,6 +280,7 @@ export const PatientBookAppointmentPage: React.FC = () => {
                 setSelectedDate(e.target.value);
                 setSelectedSlot(null);
               }}
+              disabled={services.length === 0}
             />
           </div>
 
@@ -273,7 +317,9 @@ export const PatientBookAppointmentPage: React.FC = () => {
               </div>
             ) : (
               <p className="text-sm text-gray-500 py-3 bg-gray-50 p-4 rounded-xl border border-gray-100">
-                Bu tarih için uygun randevu saati bulunmuyor.
+                {services.length === 0
+                  ? 'Seçilen doktor için tanımlı hizmet bulunmadığından saat seçilemez.'
+                  : 'Bu tarih için uygun randevu saati bulunmuyor.'}
               </p>
             )}
           </div>
@@ -303,7 +349,7 @@ export const PatientBookAppointmentPage: React.FC = () => {
             <Button
               type="submit"
               isLoading={submitting}
-              disabled={submitting || !selectedSlot}
+              disabled={submitting || !selectedSlot || services.length === 0}
             >
               {submitting ? 'Randevu Oluşturuluyor...' : 'Randevuyu Onayla'}
             </Button>

@@ -61,6 +61,27 @@ export interface Doctor {
   services?: Service[];
 }
 
+export interface DoctorCreateInput {
+  first_name: string;
+  last_name: string;
+  specialty: string;
+  bio?: string;
+  image_url?: string;
+  service_ids?: number[];
+  create_default_schedule?: boolean;
+}
+
+export interface DoctorUpdateInput {
+  first_name?: string;
+  last_name?: string;
+  specialty?: string;
+  bio?: string;
+  image_url?: string;
+  is_active?: boolean;
+  service_ids?: number[];
+}
+
+
 export interface Service {
   id: number;
   clinic_id: number;
