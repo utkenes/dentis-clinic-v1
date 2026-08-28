@@ -81,7 +81,21 @@ def seed_verilerini_yukle():
             db.add(staff_user)
             print("Personel kullanıcısı oluşturuldu: staff@baldental.com (Şifre: StaffPass123!)")
 
-        # 4. Örnek Hasta Hesabı ve Profili
+        # 4. Örnek Doktor Hesabı ve Profili
+        doctor_user = db.query(User).filter(User.email == "doctor@baldental.com").first()
+        if not doctor_user:
+            doctor_user = User(
+                clinic_id=bal_dental.id,
+                email="doctor@baldental.com",
+                password_hash=sifre_hashle("DoctorPass123!"),
+                role=UserRole.DOCTOR,
+                is_active=True,
+            )
+            db.add(doctor_user)
+            db.flush()
+            print("Doktor kullanıcısı oluşturuldu: doctor@baldental.com (Şifre: DoctorPass123!)")
+
+        # 5. Örnek Hasta Hesabı ve Profili
         patient_user = db.query(User).filter(User.email == "patient@baldental.com").first()
         if not patient_user:
             patient_user = User(
@@ -105,7 +119,7 @@ def seed_verilerini_yukle():
             db.add(patient_profile)
             print("Hasta kullanıcısı ve profili oluşturuldu: patient@baldental.com (Şifre: PatientPass123!)")
 
-        # 5. Örnek Hizmetler
+        # 6. Örnek Hizmetler
         hizmet1 = db.query(Service).filter(Service.name == "Diş Muayenesi & Teşhis", Service.clinic_id == bal_dental.id).first()
         if not hizmet1:
             hizmet1 = Service(
@@ -129,11 +143,12 @@ def seed_verilerini_yukle():
             db.add(hizmet2)
         db.flush()
 
-        # 6. Örnek Doktorlar
+        # 7. Örnek Doktorlar
         doktor1 = db.query(Doctor).filter(Doctor.first_name == "Selin", Doctor.last_name == "Demir", Doctor.clinic_id == bal_dental.id).first()
         if not doktor1:
             doktor1 = Doctor(
                 clinic_id=bal_dental.id,
+                user_id=doctor_user.id,
                 first_name="Selin",
                 last_name="Demir",
                 specialty="Pedodonti & Genel Diş Hekimi",
@@ -142,6 +157,10 @@ def seed_verilerini_yukle():
             )
             db.add(doktor1)
             db.flush()
+        else:
+            if doktor1.user_id is None and doctor_user:
+                doktor1.user_id = doctor_user.id
+                db.flush()
 
         # İdempotent Hizmet Eşleştirmesi
         for h in [hizmet1, hizmet2]:

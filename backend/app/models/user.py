@@ -14,6 +14,7 @@ class UserRole(str, enum.Enum):
     PATIENT = "PATIENT"
     STAFF = "STAFF"
     ADMIN = "ADMIN"
+    DOCTOR = "DOCTOR"
 
 
 class User(Base):
@@ -31,3 +32,5 @@ class User(Base):
     # Relationships
     clinic: Mapped[Optional["Clinic"]] = relationship("Clinic", back_populates="users")
     patient_profile: Mapped[Optional["Patient"]] = relationship("Patient", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    doctor_profile: Mapped[Optional["Doctor"]] = relationship("Doctor", back_populates="user", uselist=False)
+

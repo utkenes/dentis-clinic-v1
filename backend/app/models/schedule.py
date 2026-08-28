@@ -1,11 +1,20 @@
+import enum
 from datetime import time, datetime
 from typing import TYPE_CHECKING
-from sqlalchemy import Integer, Boolean, String, Time, DateTime, ForeignKey
+from sqlalchemy import Integer, Boolean, String, Time, DateTime, ForeignKey, Enum, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.doctor import Doctor
+    from app.models.user import User
+
+
+class TimeOffStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
 
 
 class DoctorSchedule(Base):
@@ -32,6 +41,14 @@ class DoctorTimeOff(Base):
     start_datetime: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     end_datetime: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[TimeOffStatus] = mapped_column(Enum(TimeOffStatus), default=TimeOffStatus.PENDING, nullable=False, index=True)
+    reviewed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     # Relationships
     doctor: Mapped["Doctor"] = relationship("Doctor", back_populates="time_offs")
+    reviewed_by_user: Mapped["User | None"] = relationship("User")
+
