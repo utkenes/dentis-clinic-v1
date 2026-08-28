@@ -4,7 +4,7 @@ Yönetim (Admin & Staff) Doktor, Çalışma Planı ve İzin Uç Noktaları.
 Bu modül /admin/doctors, /admin/schedules ve /admin/time-off uç noktalarını yönetir.
 """
 
-from typing import List, Any
+from typing import List, Any, Optional
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
@@ -224,3 +224,46 @@ def doktor_izin_donemi_sil(
     İzin dönemini siler (Sadece Admin).
     """
     clinic_service.izin_donemi_sil(db, klinik_id=mevcut_admin.clinic_id, time_off_id=time_off_id)
+
+
+# ----------------------------------------------------
+# 5. KLİNİK GENELİ DOKTOR İZİN ONAY SÜRECİ (TIME OFF WORKFLOW)
+# ----------------------------------------------------
+
+from app.schemas.doctor_portal import TimeOffRequestResponse, TimeOffApprovalRequest
+from app.models.schedule import TimeOffStatus
+from app.services import doctor_service
+
+
+@router.get("/time-off-requests/all", response_model=List[TimeOffRequestResponse])
+def admin_tum_doktor_izin_taleplerini_getir(
+    status_val: Optional[TimeOffStatus] = None,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_getir),
+) -> Any:
+    """
+    Klinikteki tüm doktorların izin taleplerini ve çakışan randevu sayılarını listeler (Admin/Staff).
+    """
+    return doctor_service.list_admin_time_off_requests(db, clinic_id=mevcut_personel.clinic_id, status_val=status_val)
+
+
+@router.patch("/time-off-requests/{time_off_id}/review", response_model=TimeOffRequestResponse)
+def admin_doktor_izin_talebini_degerlendir(
+    time_off_id: int,
+    istek: TimeOffApprovalRequest,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_getir),
+) -> Any:
+    """
+    Doktor izin talebini onaylar (APPROVED) veya reddeder (REJECTED).
+    Doktorlar kendi izin taleplerini onaylayamaz.
+    """
+    return doctor_service.review_admin_time_off_request(
+        db=db,
+        clinic_id=mevcut_personel.clinic_id,
+        request_id=time_off_id,
+        reviewer_user=mevcut_personel,
+        new_status=istek.status,
+        rejection_reason=istek.rejection_reason,
+    )
+

@@ -18,10 +18,12 @@ from app.api.v1.endpoints import (
     availability,
     appointments,
     patient_notifications,
+    doctor,
 )
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(doctor.router, prefix="/doctor", tags=["Doctor Portal"])
 api_router.include_router(admin_doctors.router, prefix="/admin/doctors", tags=["Admin Doctors"])
 api_router.include_router(admin_services.router, prefix="/admin/services", tags=["Admin Services"])
 api_router.include_router(admin_appointments.router, prefix="/admin/appointments", tags=["Admin Appointments"])
@@ -35,4 +37,5 @@ api_router.include_router(public_clinics.router, prefix="/clinics", tags=["Publi
 api_router.include_router(availability.router, prefix="/clinics", tags=["Availability"])
 api_router.include_router(appointments.router, prefix="/appointments", tags=["Appointments"])
 api_router.include_router(patient_notifications.router, prefix="", tags=["Patient Notifications & Preferences"])
+
 

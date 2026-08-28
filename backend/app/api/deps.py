@@ -66,6 +66,36 @@ def mevcut_hasta_getir(
     return mevcut_kullanici
 
 
+def mevcut_doktor_getir(
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
+):
+    """
+    Geçerli kullanıcının DOCTOR rolüne sahip olduğunu ve ilintili doktor profilinin olduğunu doğrular.
+    """
+    from app.models.doctor import Doctor
+    if mevcut_kullanici.role != UserRole.DOCTOR:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işleme erişim yetkiniz bulunmamaktadır (Doktor yetkisi gereklidir).",
+        )
+    doktor = (
+        db.query(Doctor)
+        .filter(
+            Doctor.user_id == mevcut_kullanici.id,
+            Doctor.clinic_id == mevcut_kullanici.clinic_id,
+        )
+        .first()
+    )
+    if not doktor:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Kullanıcı hesabına bağlı aktif doktor profili bulunamadı.",
+        )
+    return doktor
+
+
+
 def mevcut_personel_getir(
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ) -> User:
