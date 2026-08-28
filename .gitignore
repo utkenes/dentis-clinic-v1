@@ -42,6 +42,10 @@ mobile/.packages
 mobile/build/
 mobile/flutter_*.png
 
+# Local Storage
+backend/storage/
+mobile/.flutter-plugins-dependencies
+
 # IDEs & OS
 .idea/
 .vscode/

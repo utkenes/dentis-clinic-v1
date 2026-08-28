@@ -17,6 +17,9 @@ from app.models.clinical import (
     ClinicalProcedure,
     ClinicalNote,
 )
+from app.models.patient_intake import PatientIntake, IntakeStatus
+from app.models.clinical_document import ClinicalDocument, DocumentType
+from app.models.consent import ConsentTemplate, PatientConsent, ConsentType, ConsentStatus
 
 __all__ = [
     "Base",
@@ -42,5 +45,13 @@ __all__ = [
     "TreatmentPlanItem",
     "ClinicalProcedure",
     "ClinicalNote",
+    "PatientIntake",
+    "IntakeStatus",
+    "ClinicalDocument",
+    "DocumentType",
+    "ConsentTemplate",
+    "PatientConsent",
+    "ConsentType",
+    "ConsentStatus",
 ]
 
