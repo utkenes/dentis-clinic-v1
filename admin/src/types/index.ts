@@ -344,6 +344,144 @@ export interface PatientQuickView {
   procedures: any[];
 }
 
+// ==========================================
+// PHASE 13 TYPES (INTAKE, DOCUMENTS, CONSENTS)
+// ==========================================
+
+export enum IntakeStatus {
+  NOT_STARTED = 'NOT_STARTED',
+  IN_PROGRESS = 'IN_PROGRESS',
+  COMPLETED = 'COMPLETED',
+  REVIEWED = 'REVIEWED',
+}
+
+export enum DocumentType {
+  PANORAMIC_XRAY = 'PANORAMIC_XRAY',
+  PERIAPICAL_XRAY = 'PERIAPICAL_XRAY',
+  BITEWING_XRAY = 'BITEWING_XRAY',
+  CBCT = 'CBCT',
+  INTRAORAL_PHOTO = 'INTRAORAL_PHOTO',
+  EXTRAORAL_PHOTO = 'EXTRAORAL_PHOTO',
+  LAB_REPORT = 'LAB_REPORT',
+  MEDICAL_REPORT = 'MEDICAL_REPORT',
+  REFERRAL = 'REFERRAL',
+  PRESCRIPTION_DOCUMENT = 'PRESCRIPTION_DOCUMENT',
+  CONSENT_DOCUMENT = 'CONSENT_DOCUMENT',
+  OTHER = 'OTHER',
+}
+
+export enum ConsentType {
+  GENERAL_TREATMENT_CONSENT = 'GENERAL_TREATMENT_CONSENT',
+  EXTRACTION_CONSENT = 'EXTRACTION_CONSENT',
+  IMPLANT_CONSENT = 'IMPLANT_CONSENT',
+  SURGERY_CONSENT = 'SURGERY_CONSENT',
+  ROOT_CANAL_CONSENT = 'ROOT_CANAL_CONSENT',
+  ORTHODONTIC_CONSENT = 'ORTHODONTIC_CONSENT',
+  DATA_PRIVACY_CONSENT = 'DATA_PRIVACY_CONSENT',
+  PHOTO_CONSENT = 'PHOTO_CONSENT',
+  CUSTOM = 'CUSTOM',
+}
+
+export enum ConsentStatus {
+  PENDING = 'PENDING',
+  ACCEPTED = 'ACCEPTED',
+  DECLINED = 'DECLINED',
+  REVOKED = 'REVOKED',
+}
+
+export interface PatientIntake {
+  id: number;
+  clinic_id: number;
+  patient_id: number;
+  appointment_id: number;
+  status: IntakeStatus;
+  version: number;
+  previous_version_id?: number | null;
+  personal_info?: Record<string, any> | null;
+  medical_history?: Record<string, any> | null;
+  medications?: Record<string, any> | null;
+  allergies?: Record<string, any> | null;
+  special_conditions?: Record<string, any> | null;
+  dental_complaint?: Record<string, any> | null;
+  lifestyle?: Record<string, any> | null;
+  submitted_at?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by_doctor_id?: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IntakeWarnings {
+  has_allergies: boolean;
+  has_blood_thinners: boolean;
+  has_diabetes: boolean;
+  has_heart_disease: boolean;
+  is_pregnant: boolean;
+  warning_list: string[];
+}
+
+export interface ClinicalDocument {
+  id: number;
+  clinic_id: number;
+  patient_id: number;
+  appointment_id?: number | null;
+  doctor_id?: number | null;
+  uploaded_by_user_id: number;
+  document_type: DocumentType;
+  title: string;
+  description?: string | null;
+  file_name: string;
+  storage_key: string;
+  mime_type: string;
+  file_size: number;
+  checksum_sha256: string;
+  document_date: string;
+  patient_visible: boolean;
+  tooth_number?: string | null;
+  is_deleted: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConsentTemplate {
+  id: number;
+  clinic_id: number;
+  name: string;
+  consent_type: ConsentType;
+  content: string;
+  version: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PatientConsent {
+  id: number;
+  clinic_id: number;
+  patient_id: number;
+  appointment_id?: number | null;
+  template_id: number;
+  template_version: number;
+  content_snapshot: string;
+  status: ConsentStatus;
+  accepted_at?: string | null;
+  declined_at?: string | null;
+  accepted_by_user_id?: number | null;
+  patient_name_snapshot?: string | null;
+  decision_metadata?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TimelineEvent {
+  id: string;
+  event_type: 'APPOINTMENT' | 'INTAKE' | 'DOCUMENT' | 'PROCEDURE' | 'NOTE' | 'CONSENT';
+  title: string;
+  description?: string | null;
+  timestamp: string;
+  metadata?: Record<string, any> | null;
+}
+
 export * from './clinical';
 
 

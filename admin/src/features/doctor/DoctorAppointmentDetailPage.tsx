@@ -4,31 +4,40 @@ import {
   Calendar,
   Clock,
   User,
+  Phone,
+  Mail,
+  FileText,
+  Activity,
   CheckCircle2,
   XCircle,
   AlertTriangle,
-  FileText,
-  PlusCircle,
   ArrowLeft,
-  Activity,
-  Phone,
-  Mail,
+  PlusCircle,
+  ShieldAlert,
+  Upload,
+  FileCheck,
 } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
-import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
-import { Modal } from '../../components/ui/Modal';
+import { Badge } from '../../components/ui/Badge';
 import { Spinner } from '../../components/ui/Spinner';
-import { Appointment, AppointmentStatus, PatientQuickView } from '../../types';
+import { Modal } from '../../components/ui/Modal';
+import { Input } from '../../components/ui/Input';
+import { RescheduleModal } from './RescheduleModal';
+
+import { DoctorIntakeViewModal } from './DoctorIntakeViewModal';
+import { DoctorDocumentUploadModal } from './DoctorDocumentUploadModal';
+import { DoctorAssignConsentModal } from './DoctorAssignConsentModal';
+import { DoctorPatientTimelineTab } from './DoctorPatientTimelineTab';
+
+import { Appointment, PatientQuickView } from '../../types';
 import {
   getDoctorAppointmentDetail,
   updateDoctorAppointmentStatus,
-  getPatientQuickView,
   addDoctorClinicalNote,
   recordDoctorProcedure,
+  getPatientQuickView,
 } from '../../lib/api/doctorPortalApi';
-import { RescheduleModal } from './RescheduleModal';
 
 export const DoctorAppointmentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -38,40 +47,39 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
   const [patientSummary, setPatientSummary] = useState<PatientQuickView | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
 
-  // Modals state
+  // Existing Modal states
   const [isRescheduleOpen, setIsRescheduleOpen] = useState<boolean>(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState<boolean>(false);
   const [cancelReason, setCancelReason] = useState<string>('');
-
   const [isNoteModalOpen, setIsNoteModalOpen] = useState<boolean>(false);
+  const [noteType, setNoteType] = useState<string>('GENERAL');
   const [noteContent, setNoteContent] = useState<string>('');
-  const [noteType, setNoteType] = useState<string>('EXAMINATION');
-
   const [isProcedureModalOpen, setIsProcedureModalOpen] = useState<boolean>(false);
   const [procedureName, setProcedureName] = useState<string>('');
   const [procedureNotes, setProcedureNotes] = useState<string>('');
 
-  const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
+  // Phase 13 Modal states
+  const [isIntakeModalOpen, setIsIntakeModalOpen] = useState<boolean>(false);
+  const [isDocumentUploadOpen, setIsDocumentUploadOpen] = useState<boolean>(false);
+  const [isAssignConsentOpen, setIsAssignConsentOpen] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<'SUMMARY' | 'TIMELINE'>('SUMMARY');
+
+  const appId = id ? parseInt(id, 10) : 0;
 
   const fetchDetail = async () => {
-    if (!id) return;
+    if (!appId) return;
     setIsLoading(true);
     setError(null);
     try {
-      const app = await getDoctorAppointmentDetail(parseInt(id, 10));
-      setAppointment(app);
+      const appData = await getDoctorAppointmentDetail(appId);
+      setAppointment(appData);
 
-      if (app.patient_id) {
-        try {
-          const summary = await getPatientQuickView(app.patient_id);
-          setPatientSummary(summary);
-        } catch {
-          // Patient summary query fail fallback
-        }
-      }
+      const pSummary = await getPatientQuickView(appData.patient_id);
+      setPatientSummary(pSummary);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Randevu detayları yüklenemedi.');
+      setError(err.response?.data?.detail || 'Randevu detayı yüklenemedi.');
     } finally {
       setIsLoading(false);
     }
@@ -81,17 +89,18 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
     fetchDetail();
   }, [id]);
 
-  const handleStatusUpdate = async (newStatus: string, reason?: string) => {
+  const handleStatusUpdate = async (status: string, reason?: string) => {
     if (!appointment) return;
     setIsActionLoading(true);
     try {
-      await updateDoctorAppointmentStatus(appointment.id, { status: newStatus, reason });
-      await fetchDetail();
+      const updated = await updateDoctorAppointmentStatus(appointment.id, { status, reason });
+      setAppointment(updated);
+      setIsCancelModalOpen(false);
+      setCancelReason('');
     } catch (err: any) {
       alert(err.response?.data?.detail || 'Randevu durumu güncellenemedi.');
     } finally {
       setIsActionLoading(false);
-      setIsCancelModalOpen(false);
     }
   };
 
@@ -180,23 +189,26 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
       </div>
 
       {/* Main Appointment Card */}
-      <Card className="p-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-100 pb-6 mb-6">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">
-              Hasta: {appointment.patient?.first_name} {appointment.patient?.last_name}
+      <Card className="p-6 space-y-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6">
+          <div className="space-y-1">
+            <h1 className="text-2xl font-bold text-gray-900">
+              {appointment.patient ? `${appointment.patient.first_name} ${appointment.patient.last_name}` : `Hasta #${appointment.patient_id}`}
             </h1>
-            <p className="text-sm text-gray-600 mt-0.5">Hizmet: {appointment.service?.name}</p>
-            <div className="flex items-center gap-4 text-xs text-gray-500 mt-2">
-              <span className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600">
+              <span className="flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-emerald-600" />
+                {formatDateTime(appointment.start_datetime)}
+              </span>
+              <span className="flex items-center gap-1.5">
                 <Clock className="w-4 h-4 text-emerald-600" />
-                {formatDateTime(appointment.start_datetime)} - {formatDateTime(appointment.end_datetime)}
+                {appointment.service ? appointment.service.name : `Hizmet #${appointment.service_id}`}
               </span>
             </div>
           </div>
 
-          {/* Status Action Buttons */}
-          {appointment.status === AppointmentStatus.CONFIRMED && (
+          {/* Action Buttons */}
+          {appointment.status !== 'CANCELLED' && appointment.status !== 'COMPLETED' && (
             <div className="flex flex-wrap gap-2">
               <Button
                 onClick={() => handleStatusUpdate('COMPLETED')}
@@ -238,26 +250,47 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
           )}
         </div>
 
-        {appointment.notes && (
-          <div className="p-4 bg-gray-50 rounded-xl text-sm text-gray-700 mb-6">
-            <span className="font-semibold text-gray-900 block mb-1">Randevu Notları:</span>
-            {appointment.notes}
-          </div>
-        )}
-
-        {/* Clinical Actions Bar */}
-        <div className="flex flex-wrap gap-3">
+        {/* Phase 13 Clinical Workflow Quick Action Toolbar */}
+        <div className="flex flex-wrap gap-2 p-3 bg-gray-50 border rounded-xl">
+          <Button onClick={() => setIsIntakeModalOpen(true)} variant="outline" size="sm">
+            <ShieldAlert className="w-4 h-4 mr-1.5 text-indigo-600" /> Anamnez & Risk İncele
+          </Button>
+          <Button onClick={() => setIsDocumentUploadOpen(true)} variant="outline" size="sm">
+            <Upload className="w-4 h-4 mr-1.5 text-sky-600" /> Röntgen / Belge Yükle
+          </Button>
+          <Button onClick={() => setIsAssignConsentOpen(true)} variant="outline" size="sm">
+            <FileCheck className="w-4 h-4 mr-1.5 text-amber-600" /> Onam Formu Gönder
+          </Button>
           <Button onClick={() => setIsNoteModalOpen(true)} variant="outline" size="sm">
             <PlusCircle className="w-4 h-4 mr-1.5 text-emerald-600" /> Klinik Not Ekle
           </Button>
           <Button onClick={() => setIsProcedureModalOpen(true)} variant="outline" size="sm">
-            <Activity className="w-4 h-4 mr-1.5 text-indigo-600" /> Yapılan İşlem Kaydet
+            <Activity className="w-4 h-4 mr-1.5 text-rose-600" /> Yapılan İşlem Kaydet
           </Button>
         </div>
       </Card>
 
-      {/* Patient Summary & Care History */}
-      {patientSummary && (
+      {/* Tabs Bar */}
+      <div className="flex gap-2 border-b">
+        <button
+          onClick={() => setActiveTab('SUMMARY')}
+          className={`pb-2 px-4 font-semibold text-sm transition-colors border-b-2 ${
+            activeTab === 'SUMMARY' ? 'border-sky-600 text-sky-700' : 'border-transparent text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          Hasta Özeti & İşlemler
+        </button>
+        <button
+          onClick={() => setActiveTab('TIMELINE')}
+          className={`pb-2 px-4 font-semibold text-sm transition-colors border-b-2 ${
+            activeTab === 'TIMELINE' ? 'border-sky-600 text-sky-700' : 'border-transparent text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          Birleşik Klinik Zaman Tüneli
+        </button>
+      </div>
+
+      {activeTab === 'SUMMARY' && patientSummary && (
         <Card className="p-6 space-y-6">
           <h2 className="text-lg font-bold text-gray-900 border-b pb-3 flex items-center gap-2">
             <User className="w-5 h-5 text-emerald-600" />
@@ -273,11 +306,10 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Clinical Notes Section */}
+          {/* Clinical Notes */}
           <div>
             <h3 className="text-sm font-bold text-gray-900 mb-2 flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-gray-600" /> Klinik Notlar (
-              {patientSummary.clinical_notes.length})
+              <FileText className="w-4 h-4 text-gray-600" /> Klinik Notlar ({patientSummary.clinical_notes.length})
             </h3>
             {patientSummary.clinical_notes.length === 0 ? (
               <p className="text-xs text-gray-500 italic">Henüz klinik not bulunmuyor.</p>
@@ -287,36 +319,9 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
                   <div key={note.id} className="p-3 bg-gray-50 rounded-lg text-xs space-y-1 border">
                     <div className="flex justify-between font-semibold text-gray-800">
                       <span>{note.note_type}</span>
-                      <span className="text-gray-500">
-                        {new Date(note.created_at).toLocaleDateString('tr-TR')}
-                      </span>
+                      <span className="text-gray-500">{new Date(note.created_at).toLocaleDateString('tr-TR')}</span>
                     </div>
                     <p className="text-gray-700">{note.content}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Procedures Section */}
-          <div>
-            <h3 className="text-sm font-bold text-gray-900 mb-2 flex items-center gap-1.5">
-              <Activity className="w-4 h-4 text-gray-600" /> Yapılan Tedavi / İşlemler (
-              {patientSummary.procedures.length})
-            </h3>
-            {patientSummary.procedures.length === 0 ? (
-              <p className="text-xs text-gray-500 italic">Henüz işlem kaydı bulunmuyor.</p>
-            ) : (
-              <div className="space-y-2 max-h-48 overflow-y-auto">
-                {patientSummary.procedures.map((proc: any) => (
-                  <div key={proc.id} className="p-3 bg-gray-50 rounded-lg text-xs space-y-1 border">
-                    <div className="flex justify-between font-semibold text-emerald-900">
-                      <span>{proc.procedure_name}</span>
-                      <span className="text-gray-500">
-                        {new Date(proc.performed_at).toLocaleDateString('tr-TR')}
-                      </span>
-                    </div>
-                    {proc.notes && <p className="text-gray-600">{proc.notes}</p>}
                   </div>
                 ))}
               </div>
@@ -325,136 +330,132 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
         </Card>
       )}
 
-      {/* Reschedule Modal */}
-      <RescheduleModal
-        isOpen={isRescheduleOpen}
-        onClose={() => setIsRescheduleOpen(false)}
-        appointment={appointment}
-        onSuccess={fetchDetail}
+      {activeTab === 'TIMELINE' && (
+        <Card className="p-6">
+          <DoctorPatientTimelineTab patientId={appointment.patient_id} />
+        </Card>
+      )}
+
+      {/* Phase 13 Modals */}
+      <DoctorIntakeViewModal
+        isOpen={isIntakeModalOpen}
+        onClose={() => setIsIntakeModalOpen(false)}
+        appointmentId={appointment.id}
+        onReviewed={() => fetchDetail()}
       />
 
-      {/* Cancel Modal */}
-      <Modal
-        isOpen={isCancelModalOpen}
-        onClose={() => setIsCancelModalOpen(false)}
-        title="Randevuyu İptal Et"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-gray-600">
-            Randevuyu iptal etmek istediğinize emin misiniz? Hastaya iptal bildirimi iletilecektir.
-          </p>
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">
-              İptal Nedeni (Opsiyonel)
-            </label>
+      <DoctorDocumentUploadModal
+        isOpen={isDocumentUploadOpen}
+        onClose={() => setIsDocumentUploadOpen(false)}
+        patientId={appointment.patient_id}
+        appointmentId={appointment.id}
+        onSuccess={() => fetchDetail()}
+      />
+
+      <DoctorAssignConsentModal
+        isOpen={isAssignConsentOpen}
+        onClose={() => setIsAssignConsentOpen(false)}
+        patientId={appointment.patient_id}
+        appointmentId={appointment.id}
+        onSuccess={() => fetchDetail()}
+      />
+
+      {/* Existing Modals */}
+      {isRescheduleOpen && (
+        <RescheduleModal
+          isOpen={isRescheduleOpen}
+          onClose={() => setIsRescheduleOpen(false)}
+          appointment={appointment}
+          onSuccess={() => fetchDetail()}
+        />
+      )}
+
+      {isCancelModalOpen && (
+        <Modal isOpen={isCancelModalOpen} onClose={() => setIsCancelModalOpen(false)} title="Randevu İptali">
+          <div className="space-y-4">
+            <p className="text-xs text-gray-600">Randevuyu iptal etme nedeninizi giriniz:</p>
             <Input
               type="text"
-              placeholder="İptal sebebini yazınız..."
+              placeholder="İptal sebebi..."
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
             />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setIsCancelModalOpen(false)}>
+                Vazgeç
+              </Button>
+              <Button
+                onClick={() => handleStatusUpdate('CANCELLED', cancelReason)}
+                disabled={isActionLoading}
+                className="bg-rose-600 hover:bg-rose-700 text-white"
+              >
+                Randevuyu İptal Et
+              </Button>
+            </div>
           </div>
-          <div className="flex justify-end gap-2 pt-2 border-t">
-            <Button variant="outline" onClick={() => setIsCancelModalOpen(false)}>
-              Vazgeç
-            </Button>
-            <Button
-              className="bg-rose-600 hover:bg-rose-700 text-white"
-              onClick={() => handleStatusUpdate('CANCELLED', cancelReason)}
-              disabled={isActionLoading}
-            >
-              İptal Et
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        </Modal>
+      )}
 
-      {/* Add Note Modal */}
-      <Modal
-        isOpen={isNoteModalOpen}
-        onClose={() => setIsNoteModalOpen(false)}
-        title="Klinik Not Ekle"
-      >
-        <form onSubmit={handleAddNote} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Not Türü</label>
-            <select
-              className="w-full rounded-lg border border-gray-300 p-2 text-sm"
+      {isNoteModalOpen && (
+        <Modal isOpen={isNoteModalOpen} onClose={() => setIsNoteModalOpen(false)} title="Klinik Not Ekle">
+          <form onSubmit={handleAddNote} className="space-y-4">
+            <Input
+              label="Not Türü"
+              type="text"
               value={noteType}
               onChange={(e) => setNoteType(e.target.value)}
-            >
-              <option value="GENERAL">Genel</option>
-              <option value="EXAMINATION">Muayene</option>
-              <option value="DIAGNOSIS">Teşhis</option>
-              <option value="TREATMENT">Tedavi Notu</option>
-              <option value="FOLLOW_UP">Kontrol Takip</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">Not İçeriği</label>
-            <textarea
-              className="w-full rounded-lg border border-gray-300 p-2.5 text-sm min-h-[100px]"
-              placeholder="Hasta muayene/tedavi notlarınızı yazın..."
-              value={noteContent}
-              onChange={(e) => setNoteContent(e.target.value)}
-              required
             />
-          </div>
-          <div className="flex justify-end gap-2 pt-2 border-t">
-            <Button type="button" variant="outline" onClick={() => setIsNoteModalOpen(false)}>
-              İptal
-            </Button>
-            <Button
-              type="submit"
-              disabled={isActionLoading || !noteContent.trim()}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
-            >
-              Kaydet
-            </Button>
-          </div>
-        </form>
-      </Modal>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">Not İçeriği</label>
+              <textarea
+                className="w-full rounded-lg border p-2 text-sm min-h-[100px]"
+                value={noteContent}
+                onChange={(e) => setNoteContent(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsNoteModalOpen(false)}>
+                İptal
+              </Button>
+              <Button type="submit" disabled={isActionLoading} className="bg-sky-600 hover:bg-sky-700 text-white">
+                Notu Kaydet
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
-      {/* Record Procedure Modal */}
-      <Modal
-        isOpen={isProcedureModalOpen}
-        onClose={() => setIsProcedureModalOpen(false)}
-        title="Yapılan İşlem Kaydet"
-      >
-        <form onSubmit={handleRecordProcedure} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">İşlem Adı</label>
+      {isProcedureModalOpen && (
+        <Modal isOpen={isProcedureModalOpen} onClose={() => setIsProcedureModalOpen(false)} title="Uygulanan İşlem Kaydet">
+          <form onSubmit={handleRecordProcedure} className="space-y-4">
             <Input
+              label="Uygulanan Tedavi / İşlem Adı"
               type="text"
-              placeholder="Örn: Kompozit Dolgu, Detertraj..."
+              placeholder="Örn: Kompozit Dolgu - Diş #46"
               value={procedureName}
               onChange={(e) => setProcedureName(e.target.value)}
               required
             />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1">İşlem Notları</label>
-            <textarea
-              className="w-full rounded-lg border border-gray-300 p-2.5 text-sm min-h-[80px]"
-              placeholder="İşlem ile ilgili detaylar..."
-              value={procedureNotes}
-              onChange={(e) => setProcedureNotes(e.target.value)}
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2 border-t">
-            <Button type="button" variant="outline" onClick={() => setIsProcedureModalOpen(false)}>
-              İptal
-            </Button>
-            <Button
-              type="submit"
-              disabled={isActionLoading || !procedureName.trim()}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white"
-            >
-              İşlemi Kaydet
-            </Button>
-          </div>
-        </form>
-      </Modal>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">İşlem Notları</label>
+              <textarea
+                className="w-full rounded-lg border p-2 text-sm min-h-[80px]"
+                value={procedureNotes}
+                onChange={(e) => setProcedureNotes(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setIsProcedureModalOpen(false)}>
+                İptal
+              </Button>
+              <Button type="submit" disabled={isActionLoading} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+                İşlemi Kaydet
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };
