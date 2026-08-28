@@ -20,6 +20,14 @@ import { PatientAppointmentsPage } from '../../features/patient/PatientAppointme
 import { PatientProfilePage } from '../../features/patient/PatientProfilePage';
 import { PatientPreferencesPage } from '../../features/patient/PatientPreferencesPage';
 
+import { DoctorLayout } from '../../components/layout/DoctorLayout';
+import { DoctorDashboardPage } from '../../features/doctor/DoctorDashboardPage';
+import { DoctorAppointmentsPage } from '../../features/doctor/DoctorAppointmentsPage';
+import { DoctorAppointmentDetailPage } from '../../features/doctor/DoctorAppointmentDetailPage';
+import { DoctorSchedulePage } from '../../features/doctor/DoctorSchedulePage';
+import { DoctorTimeOffPage } from '../../features/doctor/DoctorTimeOffPage';
+import { DoctorProfilePage } from '../../features/doctor/DoctorProfilePage';
+
 import { Spinner } from '../../components/ui/Spinner';
 import { UserRole } from '../../types';
 
@@ -56,6 +64,10 @@ const StaffOrAdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }
     return <Navigate to="/patient" replace />;
   }
 
+  if (role === UserRole.DOCTOR) {
+    return <Navigate to="/doctor/dashboard" replace />;
+  }
+
   return <>{children}</>;
 };
 
@@ -71,7 +83,7 @@ const AdminOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   }
 
   if (role !== UserRole.ADMIN) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={role === UserRole.DOCTOR ? '/doctor/dashboard' : '/dashboard'} replace />;
   }
 
   return <>{children}</>;
@@ -89,7 +101,25 @@ const PatientOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children })
   }
 
   if (role !== UserRole.PATIENT) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={role === UserRole.DOCTOR ? '/doctor/dashboard' : '/dashboard'} replace />;
+  }
+
+  return <>{children}</>;
+};
+
+const DoctorOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { role, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+
+  if (role !== UserRole.DOCTOR) {
+    return <Navigate to={role === UserRole.PATIENT ? '/patient' : '/dashboard'} replace />;
   }
 
   return <>{children}</>;
@@ -132,6 +162,25 @@ export const AppRouter: React.FC = () => {
           <Route path="/clinic" element={<ClinicSettingsPage />} />
         </Route>
 
+        {/* Doctor Portal Routes */}
+        <Route
+          element={
+            <ProtectedRoute>
+              <DoctorOnlyRoute>
+                <DoctorLayout />
+              </DoctorOnlyRoute>
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/doctor" element={<Navigate to="/doctor/dashboard" replace />} />
+          <Route path="/doctor/dashboard" element={<DoctorDashboardPage />} />
+          <Route path="/doctor/appointments" element={<DoctorAppointmentsPage />} />
+          <Route path="/doctor/appointments/:id" element={<DoctorAppointmentDetailPage />} />
+          <Route path="/doctor/schedule" element={<DoctorSchedulePage />} />
+          <Route path="/doctor/time-off" element={<DoctorTimeOffPage />} />
+          <Route path="/doctor/profile" element={<DoctorProfilePage />} />
+        </Route>
+
         {/* Patient Portal Routes */}
         <Route
           element={
@@ -153,10 +202,16 @@ export const AppRouter: React.FC = () => {
         <Route
           path="*"
           element={
-            isAuthenticated && role === UserRole.PATIENT ? (
-              <Navigate to="/patient" replace />
+            isAuthenticated ? (
+              role === UserRole.DOCTOR ? (
+                <Navigate to="/doctor/dashboard" replace />
+              ) : role === UserRole.PATIENT ? (
+                <Navigate to="/patient" replace />
+              ) : (
+                <Navigate to="/dashboard" replace />
+              )
             ) : (
-              <Navigate to="/dashboard" replace />
+              <Navigate to="/login" replace />
             )
           }
         />
@@ -164,3 +219,4 @@ export const AppRouter: React.FC = () => {
     </BrowserRouter>
   );
 };
+

@@ -2,6 +2,14 @@ export enum UserRole {
   ADMIN = 'ADMIN',
   STAFF = 'STAFF',
   PATIENT = 'PATIENT',
+  DOCTOR = 'DOCTOR',
+}
+
+export enum TimeOffStatus {
+  PENDING = 'PENDING',
+  APPROVED = 'APPROVED',
+  REJECTED = 'REJECTED',
+  CANCELLED = 'CANCELLED',
 }
 
 export enum AppointmentStatus {
@@ -283,5 +291,59 @@ export interface PatientPreference {
   updated_at: string;
 }
 
+export interface DoctorTimeOffRequest {
+  id: number;
+  clinic_id: number;
+  doctor_id: number;
+  doctor_name?: string | null;
+  start_datetime: string;
+  end_datetime: string;
+  reason?: string | null;
+  status: TimeOffStatus;
+  affected_appointments_count: number;
+  reviewed_by_user_id?: number | null;
+  reviewed_at?: string | null;
+  rejection_reason?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface DoctorDashboard {
+  today_appointment_count: number;
+  upcoming_appointment_count: number;
+  completed_today_count: number;
+  cancelled_today_count: number;
+  no_show_count: number;
+  next_appointment?: Appointment | null;
+  pending_time_off_requests: DoctorTimeOffRequest[];
+  upcoming_approved_time_off: DoctorTimeOffRequest[];
+}
+
+export interface DoctorProfile {
+  id: number;
+  user_id?: number | null;
+  clinic_id: number;
+  first_name: string;
+  last_name: string;
+  specialty: string;
+  bio?: string | null;
+  image_url?: string | null;
+  email: string;
+  phone?: string | null;
+}
+
+export interface PatientQuickView {
+  patient_id: number;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  email: string;
+  recent_appointments: Appointment[];
+  clinical_notes: any[];
+  treatment_plans: any[];
+  procedures: any[];
+}
+
 export * from './clinical';
+
 
