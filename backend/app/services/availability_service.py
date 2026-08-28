@@ -39,46 +39,15 @@ def uygun_randevu_saatlerini_getir(
     5. İptal edilmemiş mevcut randevular (Appointment) ile çakışmama kontrolü.
     6. Geçmiş saatleri filtreleme.
     """
-    # 1. Kliniği doğrula
-    klinik = db.query(Clinic).filter(Clinic.id == klinik_id, Clinic.is_active == True).first()
-    if not klinik:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Klinik bulunamadı veya pasif durumda.",
-        )
+    # 1. Ortak Doktor ve Hizmet Uyumluluğunu Doğrula
+    from app.services.clinic_service import validate_doctor_service_eligibility
+    doktor, hizmet = validate_doctor_service_eligibility(
+        db=db,
+        clinic_id=klinik_id,
+        doctor_id=doktor_id,
+        service_id=hizmet_id,
+    )
 
-    # 2. Doktoru doğrula
-    doktor = db.query(Doctor).filter(Doctor.id == doktor_id, Doctor.clinic_id == klinik_id).first()
-    if not doktor:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Doktor bulunamadı veya bu kliniğe ait değil.",
-        )
-    if not doktor.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Doktor aktif durumda değildir.",
-        )
-
-    # 3. Hizmeti doğrula
-    hizmet = db.query(Service).filter(Service.id == hizmet_id, Service.clinic_id == klinik_id).first()
-    if not hizmet:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Hizmet bulunamadı veya bu kliniğe ait değil.",
-        )
-    if not hizmet.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Hizmet aktif durumda değildir.",
-        )
-
-    # 4. Doktor - Hizmet eşleşmesini doğrula
-    if hizmet not in doktor.services:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Seçilen doktor bu hizmeti vermemektedir.",
-        )
 
     hizmet_suresi = timedelta(minutes=hizmet.duration_minutes)
     haftanin_gunu = hedef_tarih.weekday()  # 0 = Pazartesi, 6 = Pazar

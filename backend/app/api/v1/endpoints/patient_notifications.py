@@ -86,6 +86,23 @@ def hasta_kendi_klinik_hizmetlerini_listele(
     return clinic_service.hizmetleri_getir(db, klinik_id=hasta.clinic_id, sadece_aktif=True)
 
 
+@router.get("/patients/me/doctors/{doctor_id}/services", response_model=List[HizmetCevabi])
+def hasta_doktor_hizmetlerini_listele(
+    doctor_id: int,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_hasta_getir),
+) -> Any:
+    """
+    Belirli bir doktorun sunduğu aktif hizmetleri listeler.
+    Doktorun hastanın kliniğine ait olup olmadığı doğrulanır.
+    """
+    hasta = hasta_profilini_getir(db, kullanici=mevcut_kullanici)
+    return clinic_service.doktor_hizmetlerini_getir(
+        db, klinik_id=hasta.clinic_id, doktor_id=doctor_id, sadece_aktif=True
+    )
+
+
+
 @router.get("/patients/me/availability", response_model=MusaittikYaniti)
 def hasta_kendi_klinik_randevu_musaitligini_getir(
     doctor_id: int = Query(..., description="Seçilen doktor ID'si"),

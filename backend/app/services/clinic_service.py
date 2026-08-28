@@ -29,9 +29,66 @@ from app.schemas.schedule import (
 )
 
 
+from typing import List, Optional, Tuple
+
+
+def validate_doctor_service_eligibility(
+    db: Session,
+    clinic_id: int,
+    doctor_id: int,
+    service_id: int,
+) -> Tuple[Doctor, Service]:
+    """
+    Doktor ve Hizmet uyumluluğunu tek bir noktadan atomik olarak doğrular.
+    1. Klinik aktif olmalıdır.
+    2. Doktor bulunmalı, kliniğe ait olmalı ve aktif olmalıdır.
+    3. Hizmet bulunmalı, kliniğe ait olmalı ve aktif olmalıdır.
+    4. Doktor - Hizmet eşleşmesi (doctor_services) mevcut olmalıdır.
+    """
+    klinik = db.query(Clinic).filter(Clinic.id == clinic_id, Clinic.is_active == True).first()
+    if not klinik:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Klinik bulunamadı veya pasif durumda.",
+        )
+
+    doktor = db.query(Doctor).filter(Doctor.id == doctor_id, Doctor.clinic_id == clinic_id).first()
+    if not doktor:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Doktor bulunamadı veya bu kliniğe ait değil.",
+        )
+    if not doktor.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seçilen doktor pasif durumdadır.",
+        )
+
+    hizmet = db.query(Service).filter(Service.id == service_id, Service.clinic_id == clinic_id).first()
+    if not hizmet:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Hizmet bulunamadı veya bu kliniğe ait değil.",
+        )
+    if not hizmet.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seçilen hizmet pasif durumdadır.",
+        )
+
+    if hizmet not in doktor.services:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Seçilen doktor bu hizmeti vermemektedir.",
+        )
+
+    return doktor, hizmet
+
+
 # ==========================================
 # 1. DOKTOR YÖNETİMİ
 # ==========================================
+
 
 def doktorlari_getir(
     db: Session, klinik_id: int, sadece_aktif: bool = False
@@ -71,6 +128,8 @@ def doktor_olustur(
 ) -> Doctor:
     """
     Yeni bir doktor ekler. Klinik_id doğrulanmış oturumdan alınır.
+    İlişkili hizmetler atomik olarak doğrulanır ve eklenir.
+    Varsayılan çalışma saatleri seçilmişse atomik olarak oluşturulur.
     """
     yeni_doktor = Doctor(
         clinic_id=klinik_id,
@@ -81,8 +140,37 @@ def doktor_olustur(
         image_url=doktor_veri.image_url,
         is_active=True,
     )
+
+    # Hizmet İlişkilendirmeleri Doğrulaması (Cross-tenant koruması)
+    if doktor_veri.service_ids:
+        benzersiz_ids = list(set(doktor_veri.service_ids))
+        hizmetler = (
+            db.query(Service)
+            .filter(Service.id.in_(benzersiz_ids), Service.clinic_id == klinik_id)
+            .all()
+        )
+        if len(hizmetler) != len(benzersiz_ids):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Seçilen hizmetlerden bazıları bulunamadı veya farklı bir kliniğe ait.",
+            )
+        yeni_doktor.services = hizmetler
+
     db.add(yeni_doktor)
     db.flush()
+
+    # Varsayılan Çalışma Saatleri (Pazartesi-Cuma 09:00-17:00)
+    if doktor_veri.create_default_schedule:
+        for gun in range(5):
+            sch = DoctorSchedule(
+                clinic_id=klinik_id,
+                doctor_id=yeni_doktor.id,
+                day_of_week=gun,
+                start_time=time(9, 0),
+                end_time=time(17, 0),
+                is_active=True,
+            )
+            db.add(sch)
 
     audit_service.log_audit(
         db=db,
@@ -109,6 +197,26 @@ def doktor_guncelle(
     eski_veriler = {"first_name": doktor.first_name, "last_name": doktor.last_name, "specialty": doktor.specialty, "is_active": doktor.is_active}
 
     veriler = guncelleme_veri.model_dump(exclude_unset=True)
+
+    if "service_ids" in veriler:
+        service_ids = veriler.pop("service_ids")
+        if service_ids is not None:
+            benzersiz_ids = list(set(service_ids))
+            if benzersiz_ids:
+                hizmetler = (
+                    db.query(Service)
+                    .filter(Service.id.in_(benzersiz_ids), Service.clinic_id == klinik_id)
+                    .all()
+                )
+                if len(hizmetler) != len(benzersiz_ids):
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Seçilen hizmetlerden bazıları bulunamadı veya farklı bir kliniğe ait.",
+                    )
+                doktor.services = hizmetler
+            else:
+                doktor.services = []
+
     for anahtar, deger in veriler.items():
         setattr(doktor, anahtar, deger)
 
@@ -120,12 +228,13 @@ def doktor_guncelle(
         entity_type="doctor",
         entity_id=doktor.id,
         old_values=eski_veriler,
-        new_values=veriler,
+        new_values=guncelleme_veri.model_dump(exclude_unset=True),
     )
 
     db.commit()
     db.refresh(doktor)
     return doktor
+
 
 
 def doktor_pasife_al(db: Session, klinik_id: int, doktor_id: int, actor_user: Optional[User] = None) -> Doctor:
@@ -250,13 +359,16 @@ def hizmet_pasife_al(db: Session, klinik_id: int, hizmet_id: int) -> Service:
 # ==========================================
 
 def doktor_hizmetlerini_getir(
-    db: Session, klinik_id: int, doktor_id: int
+    db: Session, klinik_id: int, doktor_id: int, sadece_aktif: bool = False
 ) -> List[Service]:
     """
     Doktorun sunduğu hizmetlerin listesini getirir.
     """
     doktor = doktor_getir(db, klinik_id=klinik_id, doktor_id=doktor_id)
+    if sadece_aktif:
+        return [s for s in doktor.services if s.is_active]
     return doktor.services
+
 
 
 def doktor_hizmetlerini_guncelle(

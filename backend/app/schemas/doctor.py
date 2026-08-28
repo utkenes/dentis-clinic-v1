@@ -17,7 +17,9 @@ class DoktorBase(BaseModel):
 
 
 class DoktorOlusturIstegi(DoktorBase):
-    pass
+    service_ids: Optional[List[int]] = None
+    create_default_schedule: Optional[bool] = False
+
 
 
 class DoktorGuncelleIstegi(BaseModel):
@@ -27,6 +29,8 @@ class DoktorGuncelleIstegi(BaseModel):
     bio: Optional[str] = None
     image_url: Optional[str] = None
     is_active: Optional[bool] = None
+    service_ids: Optional[List[int]] = None
+
 
 
 class DoktorCevabi(DoktorBase):

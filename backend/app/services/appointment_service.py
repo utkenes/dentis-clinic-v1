@@ -82,37 +82,14 @@ def randevu_olustur(
         )
 
 
-    # 2. Kliniği doğrula
-    klinik = (
-        db.query(Clinic)
-        .filter(Clinic.id == randevu_veri.clinic_id, Clinic.is_active == True)
-        .first()
+    # 2. Ortak Doktor ve Hizmet Uyumluluğunu Doğrula
+    from app.services.clinic_service import validate_doctor_service_eligibility
+    doktor, hizmet = validate_doctor_service_eligibility(
+        db=db,
+        clinic_id=randevu_veri.clinic_id,
+        doctor_id=randevu_veri.doctor_id,
+        service_id=randevu_veri.service_id,
     )
-    if not klinik:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Klinik bulunamadı veya pasif durumda.",
-        )
-
-    # 3. Hizmeti doğrula ve süreyi sunucu tarafında hesapla
-    hizmet = (
-        db.query(Service)
-        .filter(
-            Service.id == randevu_veri.service_id,
-            Service.clinic_id == randevu_veri.clinic_id,
-        )
-        .first()
-    )
-    if not hizmet:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Hizmet bulunamadı veya bu kliniğe ait değil.",
-        )
-    if not hizmet.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Seçilen hizmet pasif durumdadır.",
-        )
 
     start_dt = randevu_veri.start_datetime
     if start_dt.tzinfo is None:
@@ -129,35 +106,14 @@ def randevu_olustur(
     end_dt = start_dt + timedelta(minutes=hizmet.duration_minutes)
 
     try:
-        # ATOMİK İŞLEM VE SATIR KİLİTLEME (FOR UPDATE)
-        # Doktor kaydı üzerinde kilit açılarak eşzamanlı çakışmalar engellenir
-        doktor = (
+        # Eşzamanlı çakışmaları engellemek için doktor satırı kilitlenir
+        doktor_locked = (
             db.query(Doctor)
-            .filter(
-                Doctor.id == randevu_veri.doctor_id,
-                Doctor.clinic_id == randevu_veri.clinic_id,
-            )
+            .filter(Doctor.id == doktor.id)
             .with_for_update()
             .first()
         )
 
-        if not doktor:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Doktor bulunamadı veya bu kliniğe ait değil.",
-            )
-        if not doktor.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Seçilen doktor pasif durumdadır.",
-            )
-
-        # Doktor - Hizmet eşleşmesi kontrolü
-        if hizmet not in doktor.services:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Seçilen doktor bu hizmeti vermemektedir.",
-            )
 
         # Haftalık çalışma saati içinde mi kontrol et
         haftanin_gunu = start_dt.weekday()
