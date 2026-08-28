@@ -140,12 +140,26 @@ def seed_verilerini_yukle():
                 bio="10 yıllık klinik tecrübeye sahip diş hekimi.",
                 is_active=True,
             )
-            doktor1.services.extend([hizmet1, hizmet2])
             db.add(doktor1)
             db.flush()
 
-            # Doktor 1 Çalışma Saatleri (Pazartesi-Cuma 09:00-17:00)
-            for gun in range(5):
+        # İdempotent Hizmet Eşleştirmesi
+        for h in [hizmet1, hizmet2]:
+            if h and h not in doktor1.services:
+                doktor1.services.append(h)
+
+        # İdempotent Doktor 1 Çalışma Saatleri (Pazartesi-Cuma 09:00-17:00)
+        for gun in range(5):
+            mevcut_sch = (
+                db.query(DoctorSchedule)
+                .filter(
+                    DoctorSchedule.clinic_id == bal_dental.id,
+                    DoctorSchedule.doctor_id == doktor1.id,
+                    DoctorSchedule.day_of_week == gun,
+                )
+                .first()
+            )
+            if not mevcut_sch:
                 sch = DoctorSchedule(
                     clinic_id=bal_dental.id,
                     doctor_id=doktor1.id,
@@ -155,7 +169,7 @@ def seed_verilerini_yukle():
                     is_active=True,
                 )
                 db.add(sch)
-            print("Örnek doktor ve çalışma saatleri eklendi: Dr. Selin Demir")
+        print("Örnek doktor, hizmetler ve çalışma saatleri kontrol edildi: Dr. Selin Demir")
 
         db.commit()
         print("Tohum verileri başarıyla yüklendi!")
@@ -164,6 +178,7 @@ def seed_verilerini_yukle():
         print(f"Tohum verileri yüklenirken hata oluştu: {e}")
     finally:
         db.close()
+
 
 
 if __name__ == "__main__":
