@@ -161,7 +161,9 @@ def randevu_olustur(
             )
 
         # KİLİT ALTINDA ÇAKIŞAN RANDEVU KONTROLÜ
-        cakisan_randevu_sayisi = (
+        # Doktor satırı (Doctor) transaction başında with_for_update() ile kilitlendiğinden
+        # PostgreSQL'de FOR UPDATE aggregate (count) hatasını önlemek için .first() kullanılır.
+        cakisan_randevu_var_mi = (
             db.query(Appointment)
             .filter(
                 Appointment.doctor_id == doktor.id,
@@ -170,15 +172,15 @@ def randevu_olustur(
                 Appointment.start_datetime < end_dt,
                 Appointment.end_datetime > start_dt,
             )
-            .with_for_update()
-            .count()
+            .first()
         )
 
-        if cakisan_randevu_sayisi > 0:
+        if cakisan_randevu_var_mi:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Seçilen randevu saati dolu veya çakışan başka bir randevu bulunmaktadır.",
             )
+
 
         # Randevuyu kaydet
         yeni_randevu = Appointment(

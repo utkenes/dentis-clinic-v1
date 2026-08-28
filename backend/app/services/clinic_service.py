@@ -536,12 +536,15 @@ def izin_donemi_olustur(
             detail="İzin başlangıç tarihi bitiş tarihinden önce olmalıdır.",
         )
 
+    from app.models.schedule import TimeOffStatus
+
     yeni_izin = DoctorTimeOff(
         clinic_id=klinik_id,
         doctor_id=doktor.id,
         start_datetime=izin_veri.start_datetime,
         end_datetime=izin_veri.end_datetime,
         reason=izin_veri.reason,
+        status=TimeOffStatus.APPROVED,
     )
     db.add(yeni_izin)
     db.commit()

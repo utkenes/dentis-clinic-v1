@@ -13,7 +13,7 @@ from fastapi import HTTPException, status
 from app.models.clinic import Clinic
 from app.models.doctor import Doctor
 from app.models.service import Service
-from app.models.schedule import DoctorSchedule, DoctorTimeOff
+from app.models.schedule import DoctorSchedule, DoctorTimeOff, TimeOffStatus
 from app.models.appointment import Appointment, AppointmentStatus
 from app.schemas.availability import SlotBilgisi, MusaittikYaniti
 
@@ -27,6 +27,7 @@ def uygun_randevu_saatlerini_getir(
     doktor_id: int,
     hizmet_id: int,
     hedef_tarih: date,
+    exclude_appointment_id: Optional[int] = None,
 ) -> MusaittikYaniti:
     """
     Belirtilen klinik, doktor, hizmet ve tarih için alınabilir uygun randevu saatlerini hesaplar.
@@ -35,8 +36,8 @@ def uygun_randevu_saatlerini_getir(
     1. Klinik, Doktor ve Hizmet varlığı, aktifliği ve tenant doğrulaması.
     2. Doktorun ilgili hizmeti verip vermediği (DoctorService eşleşmesi).
     3. Haftalık çalışma planı (DoctorSchedule) bloğu içerisinde kalma kontrolü.
-    4. İzin dönemleri (DoctorTimeOff) ile çakışmama kontrolü.
-    5. İptal edilmemiş mevcut randevular (Appointment) ile çakışmama kontrolü.
+    4. İzin dönemleri (DoctorTimeOff) onaylı (APPROVED) statüdeki izinler ile çakışmama kontrolü.
+    5. İptal edilmemiş mevcut randevular (Appointment) ile çakışmama kontrolü (exclude_appointment_id haricinde).
     6. Geçmiş saatleri filtreleme.
     """
     # 1. Ortak Doktor ve Hizmet Uyumluluğunu Doğrula
@@ -78,12 +79,13 @@ def uygun_randevu_saatlerini_getir(
     gun_baslangici = datetime.combine(hedef_tarih, time.min).replace(tzinfo=timezone.utc)
     gun_bitisi = datetime.combine(hedef_tarih, time.max).replace(tzinfo=timezone.utc)
 
-    # 7. Doktorun izinlerini getir
+    # 7. Doktorun onaylanmış (APPROVED) izinlerini getir
     izinler = (
         db.query(DoctorTimeOff)
         .filter(
             DoctorTimeOff.doctor_id == doktor_id,
             DoctorTimeOff.clinic_id == klinik_id,
+            DoctorTimeOff.status == TimeOffStatus.APPROVED,
             DoctorTimeOff.start_datetime < gun_bitisi,
             DoctorTimeOff.end_datetime > gun_baslangici,
         )
@@ -91,7 +93,7 @@ def uygun_randevu_saatlerini_getir(
     )
 
     # 8. Mevcut aktif (iptal edilmemiş) randevuları getir
-    mevcut_randevular = (
+    query = (
         db.query(Appointment)
         .filter(
             Appointment.doctor_id == doktor_id,
@@ -100,8 +102,10 @@ def uygun_randevu_saatlerini_getir(
             Appointment.start_datetime < gun_bitisi,
             Appointment.end_datetime > gun_baslangici,
         )
-        .all()
     )
+    if exclude_appointment_id is not None:
+        query = query.filter(Appointment.id != exclude_appointment_id)
+    mevcut_randevular = query.all()
 
     simdiki_zaman = datetime.now(timezone.utc)
     uygun_slotlar: List[SlotBilgisi] = []
