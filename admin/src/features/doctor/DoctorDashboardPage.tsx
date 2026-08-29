@@ -8,11 +8,15 @@ import { Spinner } from '../../components/ui/Spinner';
 import { DoctorDashboard } from '../../types';
 import { getDoctorDashboard } from '../../lib/api/doctorPortalApi';
 
+import { DoctorQuickAppointmentModal } from './DoctorQuickAppointmentModal';
+import { Plus } from 'lucide-react';
+
 export const DoctorDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [data, setData] = useState<DoctorDashboard | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isQuickAppointmentOpen, setIsQuickAppointmentOpen] = useState(false);
 
   const fetchDashboard = async () => {
     setIsLoading(true);
@@ -71,7 +75,14 @@ export const DoctorDashboardPage: React.FC = () => {
             Bugünkü ajandanızı ve klinik işlemlerinizi güvenle yönetin.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            onClick={() => setIsQuickAppointmentOpen(true)}
+            className="bg-emerald-500 hover:bg-emerald-600 text-white border-none font-semibold text-sm shadow-xs"
+          >
+            <Plus className="w-4 h-4 mr-1.5" />
+            Hızlı Randevu
+          </Button>
           <Button
             onClick={() => navigate('/doctor/schedule')}
             className="bg-white text-emerald-800 hover:bg-emerald-50 border-none font-semibold text-sm"
@@ -81,6 +92,14 @@ export const DoctorDashboardPage: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      <DoctorQuickAppointmentModal
+        isOpen={isQuickAppointmentOpen}
+        onClose={() => {
+          setIsQuickAppointmentOpen(false);
+          fetchDashboard();
+        }}
+      />
 
       {/* Metrics Grid */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">

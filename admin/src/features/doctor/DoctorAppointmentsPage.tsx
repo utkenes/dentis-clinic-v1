@@ -10,11 +10,15 @@ import { Spinner } from '../../components/ui/Spinner';
 import { Appointment, AppointmentStatus } from '../../types';
 import { getDoctorAppointments } from '../../lib/api/doctorPortalApi';
 
+import { DoctorQuickAppointmentModal } from './DoctorQuickAppointmentModal';
+import { Plus } from 'lucide-react';
+
 export const DoctorAppointmentsPage: React.FC = () => {
   const navigate = useNavigate();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isQuickAppointmentOpen, setIsQuickAppointmentOpen] = useState<boolean>(false);
 
   const [dateFilter, setDateFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
@@ -72,7 +76,22 @@ export const DoctorAppointmentsPage: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900">Randevularım</h1>
           <p className="text-sm text-gray-500">Size atanmış tüm randevuları filtreleyin ve inceleyin.</p>
         </div>
+        <Button
+          onClick={() => setIsQuickAppointmentOpen(true)}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-xs"
+        >
+          <Plus className="w-4 h-4 mr-1.5" />
+          Yeni Randevu
+        </Button>
       </div>
+
+      <DoctorQuickAppointmentModal
+        isOpen={isQuickAppointmentOpen}
+        onClose={() => {
+          setIsQuickAppointmentOpen(false);
+          fetchAppointments();
+        }}
+      />
 
       {/* Filter Bar */}
       <Card className="p-4 bg-white shadow-sm">

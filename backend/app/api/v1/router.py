@@ -14,11 +14,13 @@ from app.api.v1.endpoints import (
     admin_audit_logs,
     admin_dashboard,
     admin_notifications,
+    admin_staff,
     public_clinics,
     availability,
     appointments,
     patient_notifications,
     doctor,
+    doctor_appointments,
     patient_intake,
     patient_documents,
     patient_consents,
@@ -30,6 +32,7 @@ from app.api.v1.endpoints import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(doctor_appointments.router, prefix="/doctor", tags=["Doctor Appointments"])
 api_router.include_router(doctor.router, prefix="/doctor", tags=["Doctor Portal"])
 api_router.include_router(doctor_intake.router, prefix="/doctor", tags=["Doctor Intake"])
 api_router.include_router(doctor_documents.router, prefix="/doctor", tags=["Doctor Documents & Timeline"])
@@ -39,6 +42,7 @@ api_router.include_router(patient_consents.router, prefix="/patient/consents", t
 api_router.include_router(documents.router, prefix="/documents", tags=["Secure Documents"])
 api_router.include_router(admin_consent_templates.router, prefix="/admin/consent-templates", tags=["Admin Consent Templates"])
 api_router.include_router(admin_doctors.router, prefix="/admin/doctors", tags=["Admin Doctors"])
+api_router.include_router(admin_staff.router, prefix="/admin/users", tags=["Admin Staff User Management"])
 api_router.include_router(admin_services.router, prefix="/admin/services", tags=["Admin Services"])
 api_router.include_router(admin_appointments.router, prefix="/admin/appointments", tags=["Admin Appointments"])
 api_router.include_router(admin_patients.router, prefix="/admin/patients", tags=["Admin Patients"])
