@@ -18,7 +18,6 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     # 1. Enums
     intake_status_enum = sa.Enum('NOT_STARTED', 'IN_PROGRESS', 'COMPLETED', 'REVIEWED', name='intakestatus')
-    intake_status_enum.create(op.get_bind(), checkfirst=True)
 
     document_type_enum = sa.Enum(
         'PANORAMIC_XRAY', 'PERIAPICAL_XRAY', 'BITEWING_XRAY', 'CBCT',
@@ -26,7 +25,6 @@ def upgrade() -> None:
         'REFERRAL', 'PRESCRIPTION_DOCUMENT', 'CONSENT_DOCUMENT', 'OTHER',
         name='documenttype'
     )
-    document_type_enum.create(op.get_bind(), checkfirst=True)
 
     consent_type_enum = sa.Enum(
         'GENERAL_TREATMENT_CONSENT', 'EXTRACTION_CONSENT', 'IMPLANT_CONSENT',
@@ -34,10 +32,8 @@ def upgrade() -> None:
         'DATA_PRIVACY_CONSENT', 'PHOTO_CONSENT', 'CUSTOM',
         name='consenttype'
     )
-    consent_type_enum.create(op.get_bind(), checkfirst=True)
 
     consent_status_enum = sa.Enum('PENDING', 'ACCEPTED', 'DECLINED', 'REVOKED', name='consentstatus')
-    consent_status_enum.create(op.get_bind(), checkfirst=True)
 
     # 2. Table: patient_intakes
     op.create_table(

@@ -16,6 +16,9 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    # 0. Ensure userrole enum includes DOCTOR value
+    op.execute("ALTER TYPE userrole ADD VALUE IF NOT EXISTS 'DOCTOR'")
+
     # 1. Add user_id column to doctors table
     with op.batch_alter_table('doctors', schema=None) as batch_op:
         batch_op.add_column(sa.Column('user_id', sa.Integer(), nullable=True))
