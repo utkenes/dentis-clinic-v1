@@ -24,6 +24,9 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
   const [bio, setBio] = useState('');
   const [selectedServiceIds, setSelectedServiceIds] = useState<number[]>([]);
   const [createDefaultSchedule, setCreateDefaultSchedule] = useState(true);
+  const [createLoginAccount, setCreateLoginAccount] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const { data: allServices = [] } = useQuery({
@@ -44,8 +47,11 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
       setLastName('');
       setSpecialty('');
       setBio('');
+      setEmail('');
+      setPassword('');
       setSelectedServiceIds([]);
       setCreateDefaultSchedule(true);
+      setCreateLoginAccount(false);
     }
     setErrorMsg(null);
   }, [doctor, isOpen]);
@@ -68,6 +74,9 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
           bio,
           service_ids: selectedServiceIds,
           create_default_schedule: createDefaultSchedule,
+          create_login_account: createLoginAccount,
+          email: createLoginAccount ? email : undefined,
+          password: createLoginAccount ? password : undefined,
         });
       }
     },
@@ -92,6 +101,12 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
     if (!firstName || !lastName || !specialty) {
       setErrorMsg('Lütfen ad, soyad ve uzmanlık alanlarını doldurunuz.');
       return;
+    }
+    if (!isEdit && createLoginAccount) {
+      if (!email.trim() || !password) {
+        setErrorMsg('Giriş hesabı oluşturmak için E-posta ve Şifre doldurulmalıdır.');
+        return;
+      }
     }
     setErrorMsg(null);
     mutation.mutate();
@@ -178,9 +193,9 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
           </div>
         </div>
 
-        {/* Varsayılan Çalışma Saatleri (Sadece Yeni Doktor Oluşturulurken) */}
+        {/* Giriş Hesabı & Varsayılan Çalışma Saatleri (Sadece Yeni Doktor Oluşturulurken) */}
         {!isEdit && (
-          <div className="pt-2 border-t border-gray-100">
+          <div className="space-y-3 pt-2 border-t border-gray-100">
             <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-800 font-medium">
               <input
                 type="checkbox"
@@ -190,6 +205,37 @@ export const DoctorFormModal: React.FC<DoctorFormModalProps> = ({ doctor, isOpen
               />
               <span>Varsayılan çalışma saatlerini oluştur (Pazartesi-Cuma 09:00-17:00)</span>
             </label>
+
+            <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-900 font-semibold">
+              <input
+                type="checkbox"
+                checked={createLoginAccount}
+                onChange={(e) => setCreateLoginAccount(e.target.checked)}
+                className="w-4 h-4 text-sky-600 rounded border-gray-300 focus:ring-sky-500"
+              />
+              <span>Doktor Portal Giriş Hesabı Oluştur</span>
+            </label>
+
+            {createLoginAccount && (
+              <div className="p-3 bg-sky-50/60 border border-sky-200 rounded-xl space-y-3">
+                <Input
+                  label="Doktor E-posta Adresi"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="dr.selin@baldental.com"
+                />
+                <Input
+                  label="Giriş Şifresi"
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+            )}
           </div>
         )}
 

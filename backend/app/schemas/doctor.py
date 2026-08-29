@@ -4,10 +4,8 @@ Doktor Pydantic Şemaları.
 
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, EmailStr, ConfigDict
 from app.schemas.service import HizmetCevabi
-
-
 class DoktorBase(BaseModel):
     first_name: str
     last_name: str
@@ -19,6 +17,9 @@ class DoktorBase(BaseModel):
 class DoktorOlusturIstegi(DoktorBase):
     service_ids: Optional[List[int]] = None
     create_default_schedule: Optional[bool] = False
+    create_login_account: Optional[bool] = False
+    email: Optional[EmailStr] = None
+    password: Optional[str] = None
 
 
 

@@ -128,11 +128,44 @@ def doktor_olustur(
 ) -> Doctor:
     """
     Yeni bir doktor ekler. Klinik_id doğrulanmış oturumdan alınır.
+    create_login_account=True ise hem User(role=DOCTOR) hem de Doctor kaydı tek işlemde oluşturulur.
     İlişkili hizmetler atomik olarak doğrulanır ve eklenir.
     Varsayılan çalışma saatleri seçilmişse atomik olarak oluşturulur.
     """
+    linked_user_id: Optional[int] = None
+
+    if doktor_veri.create_login_account:
+        if not doktor_veri.email or not doktor_veri.password:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Giriş hesabı oluşturmak için e-posta ve şifre zorunludur.",
+            )
+        
+        # E-posta çakışması kontrolü
+        mevcut_kullanici = db.query(User).filter(User.email == doktor_veri.email).first()
+        if mevcut_kullanici:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Bu e-posta adresi ile zaten kayıtlı bir kullanıcı hesabı bulunmaktadır.",
+            )
+
+        from app.core.security import sifre_hashle
+        from app.models.user import UserRole
+
+        yeni_kullanici = User(
+            clinic_id=klinik_id,
+            email=doktor_veri.email,
+            password_hash=sifre_hashle(doktor_veri.password),
+            role=UserRole.DOCTOR,
+            is_active=True,
+        )
+        db.add(yeni_kullanici)
+        db.flush()
+        linked_user_id = yeni_kullanici.id
+
     yeni_doktor = Doctor(
         clinic_id=klinik_id,
+        user_id=linked_user_id,
         first_name=doktor_veri.first_name,
         last_name=doktor_veri.last_name,
         specialty=doktor_veri.specialty,
