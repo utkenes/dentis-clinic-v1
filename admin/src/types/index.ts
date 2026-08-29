@@ -36,10 +36,8 @@ export interface RegisterRequest {
   last_name: string;
   email: string;
   password: string;
-  role: UserRole;
   clinic_code?: string | null;
-  admin_registration_id?: string | null;
-  staff_registration_id?: string | null;
+  phone?: string | null;
 }
 
 
@@ -77,6 +75,9 @@ export interface DoctorCreateInput {
   image_url?: string;
   service_ids?: number[];
   create_default_schedule?: boolean;
+  create_login_account?: boolean;
+  email?: string;
+  password?: string;
 }
 
 export interface DoctorUpdateInput {
@@ -330,6 +331,7 @@ export interface DoctorProfile {
   image_url?: string | null;
   email: string;
   phone?: string | null;
+  services?: Service[];
 }
 
 export interface PatientQuickView {

@@ -42,7 +42,7 @@ describe('Registration Flow Frontend Unit Tests', () => {
     expect(screen.getByText('Kayıt Ol')).toBeInTheDocument();
   });
 
-  it('renders RegisterPage with all initial inputs for PATIENT role', () => {
+  it('renders RegisterPage with initial inputs for Patient registration', () => {
     render(
       <BrowserRouter>
         <RegisterPage />
@@ -54,40 +54,11 @@ describe('Registration Flow Frontend Unit Tests', () => {
     expect(screen.getByLabelText(/^E-posta$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Şifre$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Şifre Tekrar$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Rol$/i)).toBeInTheDocument();
 
-    // PATIENT role should hide confidential code fields
+    // Role selection and confidential code inputs must NOT be in public registration
+    expect(screen.queryByLabelText(/^Rol$/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Yönetici Kayıt Kodu$/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Personel Kayıt Kodu$/i)).not.toBeInTheDocument();
-  });
-
-  it('dynamically displays Klinik Kodu and Yönetici Kayıt Kodu when ADMIN role is selected', () => {
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
-
-    const roleSelect = screen.getByLabelText(/^Rol$/i);
-    fireEvent.change(roleSelect, { target: { value: UserRole.ADMIN } });
-
-    expect(screen.getByLabelText(/^Klinik Kodu$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Yönetici Kayıt Kodu$/i)).toBeInTheDocument();
-  });
-
-  it('dynamically displays Klinik Kodu and Personel Kayıt Kodu when STAFF role is selected', () => {
-    render(
-      <BrowserRouter>
-        <RegisterPage />
-      </BrowserRouter>
-    );
-
-    const roleSelect = screen.getByLabelText(/^Rol$/i);
-    fireEvent.change(roleSelect, { target: { value: UserRole.STAFF } });
-
-    expect(screen.getByLabelText(/^Klinik Kodu$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Personel Kayıt Kodu$/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Yönetici Kayıt Kodu$/i)).not.toBeInTheDocument();
   });
 
   it('validates password mismatch on frontend before submitting', async () => {
@@ -110,7 +81,7 @@ describe('Registration Flow Frontend Unit Tests', () => {
     expect(authApi.register).not.toHaveBeenCalled();
   });
 
-  it('submits registration successfully for PATIENT role', async () => {
+  it('submits patient registration successfully', async () => {
     (authApi.register as any).mockResolvedValueOnce({
       id: 1,
       email: 'ali@example.com',
@@ -139,11 +110,9 @@ describe('Registration Flow Frontend Unit Tests', () => {
         first_name: 'Ali',
         last_name: 'Yılmaz',
         email: 'ali@example.com',
+        phone: null,
         password: 'Password123!',
-        role: UserRole.PATIENT,
         clinic_code: null,
-        admin_registration_id: null,
-        staff_registration_id: null,
       });
     });
   });
@@ -159,16 +128,12 @@ describe('Registration Flow Frontend Unit Tests', () => {
       </BrowserRouter>
     );
 
-    const roleSelect = screen.getByLabelText(/^Rol$/i);
-    fireEvent.change(roleSelect, { target: { value: UserRole.ADMIN } });
-
-    fireEvent.change(screen.getByLabelText(/^Ad$/i), { target: { value: 'Admin' } });
+    fireEvent.change(screen.getByLabelText(/^Ad$/i), { target: { value: 'Hasta' } });
     fireEvent.change(screen.getByLabelText(/^Soyad$/i), { target: { value: 'User' } });
-    fireEvent.change(screen.getByLabelText(/^E-posta$/i), { target: { value: 'admin@example.com' } });
+    fireEvent.change(screen.getByLabelText(/^E-posta$/i), { target: { value: 'hasta@example.com' } });
     fireEvent.change(screen.getByLabelText(/^Şifre$/i), { target: { value: 'Password123!' } });
     fireEvent.change(screen.getByLabelText(/^Şifre Tekrar$/i), { target: { value: 'Password123!' } });
-    fireEvent.change(screen.getByLabelText(/^Klinik Kodu$/i), { target: { value: 'INVALID_CODE' } });
-    fireEvent.change(screen.getByLabelText(/^Yönetici Kayıt Kodu$/i), { target: { value: 'WRONG_ADMIN_CODE' } });
+    fireEvent.change(screen.getByLabelText(/Klinik Kodu/i), { target: { value: 'INVALID_CODE' } });
 
     const submitBtn = screen.getByRole('button', { name: /^Kayıt Ol$/i });
     fireEvent.click(submitBtn);

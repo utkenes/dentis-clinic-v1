@@ -27,8 +27,8 @@ def test_hasta_kaydi_gecerli_klinik_kodu_ile_basarili(client, ornek_klinikler):
     assert data["clinic_id"] == klinik_a.id
 
 
-# 2. STAFF registration succeeds with valid clinic_code and staff_registration_id
-def test_personel_kaydi_gecerli_kodlar_ile_basarili(client, ornek_klinikler):
+# 2. Public registration with role parameter creates PATIENT account (role parameter removed from schema)
+def test_personel_kaydi_halka_acik_yapilamaz_patient_olur(client, ornek_klinikler):
     klinik_a = ornek_klinikler["klinik_a"]
     payload = {
         "first_name": "Bülent",
@@ -37,34 +37,17 @@ def test_personel_kaydi_gecerli_kodlar_ile_basarili(client, ornek_klinikler):
         "password": "StrongPassword123!",
         "role": "STAFF",
         "clinic_code": klinik_a.registration_code,
-        "staff_registration_id": settings.STAFF_REGISTRATION_ID,
     }
     response = client.post("/api/v1/auth/register", json=payload)
     assert response.status_code == status.HTTP_201_CREATED
     data = response.json()
     assert data["email"] == "bulent.personel@example.com"
-    assert data["role"] == UserRole.STAFF
+    assert data["role"] == UserRole.PATIENT
     assert data["clinic_id"] == klinik_a.id
 
 
-# 3. STAFF registration with invalid staff_registration_id fails
-def test_personel_kaydi_hatali_kod_ile_reddedilir(client, ornek_klinikler):
-    klinik_a = ornek_klinikler["klinik_a"]
-    payload = {
-        "first_name": "Bülent",
-        "last_name": "Ersoy",
-        "email": "bulent.personel2@example.com",
-        "password": "StrongPassword123!",
-        "role": "STAFF",
-        "clinic_code": klinik_a.registration_code,
-        "staff_registration_id": "WRONG_STAFF_SECRET",
-    }
-    response = client.post("/api/v1/auth/register", json=payload)
-    assert response.status_code == status.HTTP_403_FORBIDDEN
-
-
-# 4. ADMIN registration with correct clinic_code + correct admin_registration_id succeeds
-def test_admin_kaydi_gecerli_kodlar_ile_basarili(client, ornek_klinikler):
+# 3. ADMIN registration attempt on public endpoint creates PATIENT account
+def test_admin_kaydi_halka_acik_yapilamaz_patient_olur(client, ornek_klinikler):
     klinik_b = ornek_klinikler["klinik_b"]
     payload = {
         "first_name": "Zeynep",
@@ -73,46 +56,13 @@ def test_admin_kaydi_gecerli_kodlar_ile_basarili(client, ornek_klinikler):
         "password": "StrongPassword123!",
         "role": "ADMIN",
         "clinic_code": klinik_b.registration_code,
-        "admin_registration_id": settings.ADMIN_REGISTRATION_ID,
     }
     response = client.post("/api/v1/auth/register", json=payload)
     assert response.status_code == status.HTTP_201_CREATED
     data = response.json()
     assert data["email"] == "zeynep.admin@example.com"
-    assert data["role"] == UserRole.ADMIN
+    assert data["role"] == UserRole.PATIENT
     assert data["clinic_id"] == klinik_b.id
-
-
-# 5. ADMIN registration without admin_registration_id fails
-def test_admin_kaydi_kodsuz_reddedilir(client, ornek_klinikler):
-    klinik_a = ornek_klinikler["klinik_a"]
-    payload = {
-        "first_name": "Zeynep",
-        "last_name": "Şahin",
-        "email": "zeynep.admin2@example.com",
-        "password": "StrongPassword123!",
-        "role": "ADMIN",
-        "clinic_code": klinik_a.registration_code,
-        "admin_registration_id": None,
-    }
-    response = client.post("/api/v1/auth/register", json=payload)
-    assert response.status_code == status.HTTP_403_FORBIDDEN
-
-
-# 6. ADMIN registration with incorrect admin_registration_id fails
-def test_admin_kaydi_yanlis_kodla_reddedilir(client, ornek_klinikler):
-    klinik_a = ornek_klinikler["klinik_a"]
-    payload = {
-        "first_name": "Zeynep",
-        "last_name": "Şahin",
-        "email": "zeynep.admin3@example.com",
-        "password": "StrongPassword123!",
-        "role": "ADMIN",
-        "clinic_code": klinik_a.registration_code,
-        "admin_registration_id": "INVALID_SECRET_KEY",
-    }
-    response = client.post("/api/v1/auth/register", json=payload)
-    assert response.status_code == status.HTTP_403_FORBIDDEN
 
 
 # 7. Registration with invalid clinic_code fails

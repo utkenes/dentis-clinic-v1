@@ -2,33 +2,21 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Stethoscope, AlertCircle, ArrowLeft } from 'lucide-react';
 import { Input } from '../../components/ui/Input';
-import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { authApi } from '../../lib/api/authApi';
-import { UserRole } from '../../types';
 
 export const RegisterPage: React.FC = () => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [role, setRole] = useState<UserRole>(UserRole.PATIENT);
   const [clinicCode, setClinicCode] = useState('');
-  const [adminRegistrationId, setAdminRegistrationId] = useState('');
-  const [staffRegistrationId, setStaffRegistrationId] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
-
-  const handleRoleChange = (newRole: UserRole) => {
-    setRole(newRole);
-    setClinicCode('');
-    setAdminRegistrationId('');
-    setStaffRegistrationId('');
-    setError(null);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,28 +32,6 @@ export const RegisterPage: React.FC = () => {
       return;
     }
 
-    if (role === UserRole.ADMIN) {
-      if (!clinicCode.trim()) {
-        setError('Yönetici kaydı için Klinik Kodu zorunludur.');
-        return;
-      }
-      if (!adminRegistrationId.trim()) {
-        setError('Yönetici kaydı için Yönetici Kayıt Kodu zorunludur.');
-        return;
-      }
-    }
-
-    if (role === UserRole.STAFF) {
-      if (!clinicCode.trim()) {
-        setError('Personel kaydı için Klinik Kodu zorunludur.');
-        return;
-      }
-      if (!staffRegistrationId.trim()) {
-        setError('Personel kaydı için Personel Kayıt Kodu zorunludur.');
-        return;
-      }
-    }
-
     setLoading(true);
 
     try {
@@ -73,11 +39,9 @@ export const RegisterPage: React.FC = () => {
         first_name: firstName,
         last_name: lastName,
         email,
+        phone: phone.trim() || null,
         password,
-        role,
         clinic_code: clinicCode.trim() || null,
-        admin_registration_id: role === UserRole.ADMIN ? adminRegistrationId.trim() : null,
-        staff_registration_id: role === UserRole.STAFF ? staffRegistrationId.trim() : null,
       });
 
       navigate('/login', {
@@ -97,8 +61,8 @@ export const RegisterPage: React.FC = () => {
         <div className="inline-flex p-3 bg-sky-600 text-white rounded-2xl shadow-md mb-4">
           <Stethoscope className="w-8 h-8" />
         </div>
-        <h2 className="text-3xl font-bold tracking-tight text-gray-900">Kayıt Ol</h2>
-        <p className="mt-2 text-sm text-gray-600">Dentis Clinic Platform Katılım Formu</p>
+        <h2 className="text-3xl font-bold tracking-tight text-gray-900">Hasta Kaydı</h2>
+        <p className="mt-2 text-sm text-gray-600">Dentis Clinic Hasta Portalı Katılım Formu</p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
@@ -140,6 +104,14 @@ export const RegisterPage: React.FC = () => {
             />
 
             <Input
+              label="Telefon (Opsiyonel)"
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="0555 555 55 55"
+            />
+
+            <Input
               label="Şifre"
               type="password"
               required
@@ -157,49 +129,13 @@ export const RegisterPage: React.FC = () => {
               placeholder="••••••••"
             />
 
-            <Select
-              label="Rol"
-              value={role}
-              onChange={(e) => handleRoleChange(e.target.value as UserRole)}
-              options={[
-                { value: UserRole.PATIENT, label: 'Hasta' },
-                { value: UserRole.STAFF, label: 'Personel' },
-                { value: UserRole.ADMIN, label: 'Yönetici' },
-              ]}
+            <Input
+              label="Klinik Kodu (Opsiyonel)"
+              type="text"
+              value={clinicCode}
+              onChange={(e) => setClinicCode(e.target.value)}
+              placeholder="Örn: DENTIS-BALD-2026"
             />
-
-            {(role === UserRole.ADMIN || role === UserRole.STAFF) && (
-              <Input
-                label="Klinik Kodu"
-                type="text"
-                required
-                value={clinicCode}
-                onChange={(e) => setClinicCode(e.target.value)}
-                placeholder="Örn: DENTIS-BALD-2026"
-              />
-            )}
-
-            {role === UserRole.ADMIN && (
-              <Input
-                label="Yönetici Kayıt Kodu"
-                type="password"
-                required
-                value={adminRegistrationId}
-                onChange={(e) => setAdminRegistrationId(e.target.value)}
-                placeholder="Yönetici kayıt kodunu giriniz"
-              />
-            )}
-
-            {role === UserRole.STAFF && (
-              <Input
-                label="Personel Kayıt Kodu"
-                type="password"
-                required
-                value={staffRegistrationId}
-                onChange={(e) => setStaffRegistrationId(e.target.value)}
-                placeholder="Personel kayıt kodunu giriniz"
-              />
-            )}
 
             <div className="pt-2">
               <Button type="submit" className="w-full" isLoading={loading}>

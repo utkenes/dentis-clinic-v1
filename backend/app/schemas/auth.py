@@ -10,18 +10,15 @@ from app.schemas.patient import PatientResponse
 
 class KullaniciKayitIstegi(BaseModel):
     """
-    Yeni kullanıcı kaydı isteği (Hasta, Personel veya Admin).
-    Güvenlik: clinic_id ve clinic_slug dışarıdan kabul edilmez.
-    Klinik ilişkilendirmesi yalnızca sunucu tarafında doğrulanmış `clinic_code` ile yapılır.
+    Yeni hasta kaydı isteği.
+    Güvenlik: role alanı şemadan kaldırılmıştır; tüm halka açık kayıtlar PATIENT rolü ile oluşturulur.
+    Güvenlik: clinic_id dışarıdan kabul edilmez, clinic_code opsiyoneldir.
     """
     first_name: str
     last_name: str
     email: EmailStr
     password: str
-    role: UserRole = UserRole.PATIENT
     clinic_code: Optional[str] = None
-    admin_registration_id: Optional[str] = None
-    staff_registration_id: Optional[str] = None
     phone: Optional[str] = None
 
 

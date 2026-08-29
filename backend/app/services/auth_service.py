@@ -72,82 +72,29 @@ def kullanici_email_ile_getir(
 
 def kullanici_kaydet(db: Session, kayit_veri: KullaniciKayitIstegi) -> User:
     """
-    Yeni bir kullanıcı (PATIENT, STAFF veya ADMIN) hesabı ve ilgili profilini kaydeder.
+    Halka açık yeni hasta kaydı oluşturur.
     
     Güvenlik Kuralları:
-    1. İstemciden gelen dahili numeric `clinic_id` kesinlikle kabul edilmez.
-    2. ADMIN kaydı için geçerli `clinic_code` ve doğru `admin_registration_id` zorunludur.
-    3. STAFF kaydı için geçerli `clinic_code` ve doğru `staff_registration_id` zorunludur.
-    4. PATIENT kaydı için `clinic_code` verilmişse o klinik doğrulanır; verilmemişse varsayılan aktif klinik atanır.
+    1. Halka açık kayıtlarda rol seçimi tamamen kaldırılmıştır; tüm hesaplar PATIENT rolünde açılır.
+    2. İstemciden gelen dahili numeric `clinic_id` kesinlikle kabul edilmez.
+    3. `clinic_code` verilmişse klinik doğrulanır; verilmemişse varsayılan aktif klinik atanır.
     """
-    # 1. Rol Bazlı Güvenlik Kontrolleri & Klinik Çözümleme
     klinik: Optional[Clinic] = None
 
-    if kayit_veri.role == UserRole.ADMIN:
-        if not kayit_veri.clinic_code:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Yönetici kaydı için Klinik Kodu zorunludur.",
-            )
-        
-        # ADMIN gizli kod doğrulama
-        admin_secret = settings.ADMIN_REGISTRATION_ID
-        if not admin_secret or not kayit_veri.admin_registration_id or not secrets.compare_digest(
-            kayit_veri.admin_registration_id, admin_secret
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Yönetici kaydı doğrulanamadı.",
-            )
-        
+    if kayit_veri.clinic_code:
         klinik = resolve_clinic_by_registration_code(db, kayit_veri.clinic_code)
         if not klinik:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Geçersiz klinik kayıt kodu.",
             )
-
-    elif kayit_veri.role == UserRole.STAFF:
-        if not kayit_veri.clinic_code:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Personel kaydı için Klinik Kodu zorunludur.",
-            )
-        
-        # STAFF gizli kod doğrulama
-        staff_secret = settings.STAFF_REGISTRATION_ID
-        if not staff_secret or not kayit_veri.staff_registration_id or not secrets.compare_digest(
-            kayit_veri.staff_registration_id, staff_secret
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Personel kaydı doğrulanamadı.",
-            )
-        
-        klinik = resolve_clinic_by_registration_code(db, kayit_veri.clinic_code)
-        if not klinik:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Geçersiz klinik kayıt kodu.",
-            )
-
     else:
-        # UserRole.PATIENT
-        if kayit_veri.clinic_code:
-            klinik = resolve_clinic_by_registration_code(db, kayit_veri.clinic_code)
-            if not klinik:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Geçersiz klinik kayıt kodu.",
-                )
-        else:
-            # Varsayılan ilk aktif klinikle ilişkilendir
-            klinik = db.query(Clinic).filter(Clinic.is_active == True).first()
-            if not klinik:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Sistemde aktif klinik bulunamadı.",
-                )
+        klinik = db.query(Clinic).filter(Clinic.is_active == True).first()
+        if not klinik:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Sistemde aktif klinik bulunamadı.",
+            )
 
     # 2. Aynı e-posta adresiyle aynı klinikte kayıtlı kullanıcı var mı kontrol et
     mevcut_kullanici = kullanici_email_ile_getir(db, email=kayit_veri.email, klinik_id=klinik.id)
@@ -157,28 +104,27 @@ def kullanici_kaydet(db: Session, kayit_veri: KullaniciKayitIstegi) -> User:
             detail="Bu e-posta adresi ile zaten kayıtlı bir hesap bulunmaktadır.",
         )
 
-    # 3. Şifreyi hashle ve User kaydını oluştur
+    # 3. Şifreyi hashle ve PATIENT rolünde User kaydını oluştur
     yeni_kullanici = User(
         clinic_id=klinik.id,
         email=kayit_veri.email,
         password_hash=sifre_hashle(kayit_veri.password),
-        role=kayit_veri.role,
+        role=UserRole.PATIENT,
         is_active=True,
     )
     db.add(yeni_kullanici)
     db.flush()
 
-    # 4. PATIENT için Patient profilini oluştur
-    if kayit_veri.role == UserRole.PATIENT:
-        yeni_hasta = Patient(
-            clinic_id=klinik.id,
-            user_id=yeni_kullanici.id,
-            first_name=kayit_veri.first_name,
-            last_name=kayit_veri.last_name,
-            phone=kayit_veri.phone or "",
-            email=kayit_veri.email,
-        )
-        db.add(yeni_hasta)
+    # 4. Patient profilini oluştur
+    yeni_hasta = Patient(
+        clinic_id=klinik.id,
+        user_id=yeni_kullanici.id,
+        first_name=kayit_veri.first_name,
+        last_name=kayit_veri.last_name,
+        phone=kayit_veri.phone or "",
+        email=kayit_veri.email,
+    )
+    db.add(yeni_hasta)
 
     db.commit()
     db.refresh(yeni_kullanici)
