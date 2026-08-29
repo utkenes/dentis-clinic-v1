@@ -226,7 +226,7 @@ def test_doctor_reschedule_flow(client: TestClient, test_db, test_data):
         headers=headers,
     )
     assert res_avail.status_code == 200
-    slots = res_avail.json()["slots"]
+    slots = res_avail.json()
     assert len(slots) > 0
 
     # 2. Reschedule çağrısı (Örn. 15:00)
@@ -290,7 +290,7 @@ def test_doctor_time_off_workflow(client: TestClient, test_db, test_data):
         headers=headers_doc,
     )
     assert res_avail.status_code == 200
-    assert len(res_avail.json()["slots"]) == 0
+    assert len(res_avail.json()) == 0
 
 
 def test_doctor_rbac_restriction(client: TestClient, test_data):
