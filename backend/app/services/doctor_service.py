@@ -440,6 +440,33 @@ def create_time_off_request(
             "reason": reason,
         },
     )
+
+    # Aynı klinikteki ADMIN kullanıcılarına uygulama içi (IN_APP) bildirim gönder
+    from app.services import notification_service
+    from app.models.notification import NotificationChannel
+
+    admin_users = (
+        db.query(User)
+        .filter(User.clinic_id == doctor.clinic_id, User.role == UserRole.ADMIN, User.is_active == True)
+        .all()
+    )
+
+    doc_name = f"Dr. {doctor.first_name} {doctor.last_name}"
+    affected_count = count_affected_appointments(db, doctor.id, doctor.clinic_id, start_dt, end_dt)
+    event_key = f"doctor_time_off:{time_off.id}:created"
+
+    for admin_user in admin_users:
+        notification_service.bildirim_olustur(
+            db=db,
+            clinic_id=doctor.clinic_id,
+            user_id=admin_user.id,
+            title=f"{doc_name} Yeni İzin Talebi Oluşturdu",
+            body=f"{start_dt.strftime('%d.%m.%Y %H:%M')} - {end_dt.strftime('%d.%m.%Y %H:%M')} | Etkilenen Randevu: {affected_count} | Sebep: {reason or 'Belirtilmedi'}",
+            event_key=event_key,
+            channel=NotificationChannel.IN_APP.value,
+            recipient=admin_user.email,
+        )
+
     db.commit()
     db.refresh(time_off)
     return time_off
@@ -571,6 +598,26 @@ def list_admin_time_off_requests(
     return [format_time_off_response(db, to) for to in time_offs]
 
 
+def list_admin_time_off_requests_for_doctor(
+    db: Session,
+    clinic_id: int,
+    doctor_id: int,
+    status_val: Optional[TimeOffStatus] = None,
+) -> List[TimeOffRequestResponse]:
+    """
+    Admin için belirli bir doktorun izin taleplerini getirir.
+    """
+    query = db.query(DoctorTimeOff).filter(
+        DoctorTimeOff.clinic_id == clinic_id,
+        DoctorTimeOff.doctor_id == doctor_id,
+    )
+    if status_val:
+        query = query.filter(DoctorTimeOff.status == status_val)
+
+    time_offs = query.order_by(DoctorTimeOff.created_at.desc()).all()
+    return [format_time_off_response(db, to) for to in time_offs]
+
+
 def review_admin_time_off_request(
     db: Session,
     clinic_id: int,
@@ -639,11 +686,21 @@ def get_doctor_schedule(
     """
     Doktorun çalışma planını, randevularını ve onaylı izinlerini döner.
     """
-    working_periods = (
+    raw_working_periods = (
         db.query(DoctorSchedule)
         .filter(DoctorSchedule.doctor_id == doctor.id, DoctorSchedule.clinic_id == doctor.clinic_id)
         .all()
     )
+    working_periods = [
+        {
+            "id": w.id,
+            "day_of_week": w.day_of_week,
+            "start_time": w.start_time.strftime("%H:%M") if hasattr(w.start_time, "strftime") else str(w.start_time),
+            "end_time": w.end_time.strftime("%H:%M") if hasattr(w.end_time, "strftime") else str(w.end_time),
+            "is_active": w.is_active,
+        }
+        for w in raw_working_periods
+    ]
 
     appts = get_doctor_appointments(db, doctor, date_from=date_from, date_to=date_to)
 
@@ -664,6 +721,7 @@ def get_doctor_schedule(
     return DoctorScheduleResponse(
         working_periods=working_periods,
         appointments=[RandevuCevabi.model_validate(a) for a in appts],
+        approved_time_off=approved_tos,
         approved_time_offs=approved_tos,
     )
 

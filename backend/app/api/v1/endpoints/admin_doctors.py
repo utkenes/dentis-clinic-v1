@@ -247,6 +247,21 @@ def admin_tum_doktor_izin_taleplerini_getir(
     return doctor_service.list_admin_time_off_requests(db, clinic_id=mevcut_personel.clinic_id, status_val=status_val)
 
 
+@router.get("/{doctor_id}/time-off-requests", response_model=List[TimeOffRequestResponse])
+def admin_belirli_doktor_izin_taleplerini_getir(
+    doctor_id: int,
+    status_val: Optional[TimeOffStatus] = None,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_getir),
+) -> Any:
+    """
+    Belirli bir doktorun tüm izin taleplerini ve çakışan randevu sayılarını listeler.
+    """
+    return doctor_service.list_admin_time_off_requests_for_doctor(
+        db, clinic_id=mevcut_personel.clinic_id, doctor_id=doctor_id, status_val=status_val
+    )
+
+
 @router.patch("/time-off-requests/{time_off_id}/review", response_model=TimeOffRequestResponse)
 def admin_doktor_izin_talebini_degerlendir(
     time_off_id: int,

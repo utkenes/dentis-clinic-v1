@@ -1,5 +1,5 @@
 import { apiClient } from './axios';
-import { Doctor, DoctorCreateInput, DoctorUpdateInput, Service } from '../../types';
+import { Doctor, DoctorCreateInput, DoctorUpdateInput, DoctorTimeOffRequest, Service } from '../../types';
 
 export const doctorsApi = {
   getDoctors: async (): Promise<Doctor[]> => {
@@ -33,6 +33,20 @@ export const doctorsApi = {
   },
   updateDoctorServices: async (doctorId: number, serviceIds: number[]): Promise<Doctor> => {
     const response = await apiClient.put<Doctor>(`/admin/doctors/${doctorId}/services`, serviceIds);
+    return response.data;
+  },
+  getDoctorTimeOffRequests: async (doctorId: number): Promise<DoctorTimeOffRequest[]> => {
+    const response = await apiClient.get<DoctorTimeOffRequest[]>(`/admin/doctors/${doctorId}/time-off-requests`);
+    return response.data;
+  },
+  getAllTimeOffRequests: async (status?: string): Promise<DoctorTimeOffRequest[]> => {
+    const response = await apiClient.get<DoctorTimeOffRequest[]>('/admin/doctors/time-off-requests/all', {
+      params: { status },
+    });
+    return response.data;
+  },
+  reviewTimeOffRequest: async (id: number, data: { status: string; rejection_reason?: string }): Promise<DoctorTimeOffRequest> => {
+    const response = await apiClient.patch<DoctorTimeOffRequest>(`/admin/doctors/time-off-requests/${id}/review`, data);
     return response.data;
   },
 };

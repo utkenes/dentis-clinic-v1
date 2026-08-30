@@ -84,8 +84,9 @@ export const DoctorDashboardPage: React.FC = () => {
             Hızlı Randevu
           </Button>
           <Button
+            variant="primary"
             onClick={() => navigate('/doctor/schedule')}
-            className="bg-white text-emerald-800 hover:bg-emerald-50 border-none font-semibold text-sm"
+            className="font-semibold text-sm shadow-xs"
           >
             <Clock className="w-4 h-4 mr-2" />
             Çalışma Takvimim

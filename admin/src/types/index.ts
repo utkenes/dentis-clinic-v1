@@ -477,11 +477,79 @@ export interface PatientConsent {
 
 export interface TimelineEvent {
   id: string;
-  event_type: 'APPOINTMENT' | 'INTAKE' | 'DOCUMENT' | 'PROCEDURE' | 'NOTE' | 'CONSENT';
+  event_type: 'APPOINTMENT' | 'INTAKE' | 'DOCUMENT' | 'PROCEDURE' | 'NOTE' | 'CONSENT' | 'CLINICAL_NOTE';
   title: string;
   description?: string | null;
-  timestamp: string;
+  timestamp?: string | null;
+  event_date?: string | null;
   metadata?: Record<string, any> | null;
+}
+
+export interface DoctorPatientListItem {
+  id: number;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  email?: string | null;
+  date_of_birth?: string | null;
+  last_appointment?: string | null;
+  next_appointment?: string | null;
+  latest_procedure?: string | null;
+  has_intake_warning: boolean;
+  intake_status: IntakeStatus;
+  document_count: number;
+}
+
+export interface DoctorPatientListResponse {
+  items: DoctorPatientListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface PatientOverview {
+  id: number;
+  clinic_id: number;
+  first_name: string;
+  last_name: string;
+  phone: string;
+  email?: string | null;
+  date_of_birth?: string | null;
+  allergies?: string | null;
+  special_conditions?: string | null;
+  medical_warnings: string[];
+  medications?: string | null;
+  latest_intake_status: IntakeStatus;
+  next_appointment?: {
+    id: number;
+    start_datetime: string;
+    service_id: number;
+    status: string;
+  } | null;
+  active_treatment_plan_summary?: string | null;
+  created_at: string;
+}
+
+export interface StaffListItem {
+  id: number;
+  clinic_id?: number | null;
+  email: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StaffCreateInput {
+  first_name: string;
+  last_name: string;
+  email: string;
+  password: string;
+}
+
+export interface StaffUpdateInput {
+  email?: string;
+  is_active?: boolean;
 }
 
 export * from './clinical';
