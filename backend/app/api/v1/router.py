@@ -21,6 +21,8 @@ from app.api.v1.endpoints import (
     patient_notifications,
     doctor,
     doctor_appointments,
+    doctor_patients,
+    doctor_services,
     patient_intake,
     patient_documents,
     patient_consents,
@@ -32,7 +34,9 @@ from app.api.v1.endpoints import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(doctor_services.router, prefix="/doctor", tags=["Doctor Services"])
 api_router.include_router(doctor_appointments.router, prefix="/doctor", tags=["Doctor Appointments"])
+api_router.include_router(doctor_patients.router, prefix="/doctor", tags=["Doctor Patients Workspace"])
 api_router.include_router(doctor.router, prefix="/doctor", tags=["Doctor Portal"])
 api_router.include_router(doctor_intake.router, prefix="/doctor", tags=["Doctor Intake"])
 api_router.include_router(doctor_documents.router, prefix="/doctor", tags=["Doctor Documents & Timeline"])

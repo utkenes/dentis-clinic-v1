@@ -33,7 +33,7 @@ if settings.ALLOWED_HOSTS and "*" not in settings.ALLOWED_HOSTS:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.ALLOWED_HOSTS)
 
 # CORS Middleware (Köken Yapılandırması)
-cors_origins = settings.BACKEND_CORS_ORIGINS if settings.BACKEND_CORS_ORIGINS else ["*"]
+cors_origins = settings.cors_origins_listesi()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,

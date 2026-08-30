@@ -12,6 +12,11 @@ export const getDoctorDashboard = async (): Promise<DoctorDashboard> => {
   return response.data;
 };
 
+export const getDoctorServices = async (): Promise<any[]> => {
+  const response = await apiClient.get<any[]>('/doctor/services');
+  return response.data;
+};
+
 export const getDoctorAppointments = async (params?: {
   date?: string;
   date_from?: string;

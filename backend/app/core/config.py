@@ -28,8 +28,21 @@ class Settings(BaseSettings):
     DATABASE_URL: Union[str, None] = None
 
     # CORS ve Güvenilir Sunucu Yapılandırması
+    CORS_ORIGINS: Union[str, List[str]] = "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,*"
     BACKEND_CORS_ORIGINS: List[str] = ["*"]
     ALLOWED_HOSTS: List[str] = ["*"]
+
+    def cors_origins_listesi(self) -> List[str]:
+        """
+        CORS_ORIGINS çevre değişkeninden virgülle ayrılmış origin listesini veya '*' değerini döner.
+        """
+        if isinstance(self.CORS_ORIGINS, list):
+            return self.CORS_ORIGINS
+        if isinstance(self.CORS_ORIGINS, str) and self.CORS_ORIGINS.strip():
+            if self.CORS_ORIGINS.strip() == "*":
+                return ["*"]
+            return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        return ["*"]
 
     # Oran Sınırlama (Rate Limiting)
     RATE_LIMIT_PER_MINUTE: int = 60

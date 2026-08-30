@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Calendar, Coffee } from 'lucide-react';
+import { Clock, Calendar, Coffee, AlertCircle, RotateCw } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import { Spinner } from '../../components/ui/Spinner';
 import { getDoctorSchedule } from '../../lib/api/doctorPortalApi';
 
@@ -9,7 +10,8 @@ export const DoctorSchedulePage: React.FC = () => {
   const [scheduleData, setScheduleData] = useState<{
     working_periods: any[];
     appointments: any[];
-    approved_time_offs: any[];
+    approved_time_off?: any[];
+    approved_time_offs?: any[];
   } | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export const DoctorSchedulePage: React.FC = () => {
       const data = await getDoctorSchedule();
       setScheduleData(data);
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Takvim verileri yüklenemedi.');
+      setError(err.response?.data?.detail || 'Çalışma takvimi yüklenemedi.');
     } finally {
       setIsLoading(false);
     }
@@ -55,8 +57,27 @@ export const DoctorSchedulePage: React.FC = () => {
   }
 
   if (error || !scheduleData) {
-    return <div className="p-6 bg-red-50 text-red-700 rounded-xl">{error || 'Veri yüklenemedi.'}</div>;
+    return (
+      <div className="p-6 bg-red-50 border border-red-200 rounded-xl space-y-4 max-w-lg">
+        <div className="flex items-center gap-3 text-red-800">
+          <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
+          <div>
+            <h3 className="font-bold text-sm">Çalışma takvimi yüklenemedi</h3>
+            <p className="text-xs text-red-600 mt-0.5">{error || 'Sunucu hatası oluştu.'}</p>
+          </div>
+        </div>
+        <Button
+          onClick={fetchSchedule}
+          className="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold"
+        >
+          <RotateCw className="w-3.5 h-3.5 mr-1.5" />
+          Tekrar Dene
+        </Button>
+      </div>
+    );
   }
+
+  const approvedTimeOffs = scheduleData.approved_time_off || scheduleData.approved_time_offs || [];
 
   return (
     <div className="space-y-6">
@@ -101,11 +122,11 @@ export const DoctorSchedulePage: React.FC = () => {
             Onaylanmış İzin Dönemleri
           </h2>
 
-          {scheduleData.approved_time_offs.length === 0 ? (
+          {approvedTimeOffs.length === 0 ? (
             <p className="text-sm text-gray-500 italic">Onaylanmış aktif izin bulunmuyor.</p>
           ) : (
             <div className="space-y-2">
-              {scheduleData.approved_time_offs.map((to: any) => (
+              {approvedTimeOffs.map((to: any) => (
                 <div
                   key={to.id}
                   className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs space-y-1"

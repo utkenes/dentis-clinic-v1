@@ -61,9 +61,20 @@ class TimeOffApprovalRequest(BaseModel):
     rejection_reason: Optional[str] = Field(None, description="Reason if rejected")
 
 
+class DoctorSchedulePeriodResponse(BaseModel):
+    id: int
+    day_of_week: int
+    start_time: str
+    end_time: str
+    is_active: bool
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class DoctorScheduleResponse(BaseModel):
-    working_periods: List[Any] = []
+    working_periods: List[DoctorSchedulePeriodResponse] = []
     appointments: List[RandevuCevabi] = []
+    approved_time_off: List[TimeOffRequestResponse] = []
     approved_time_offs: List[TimeOffRequestResponse] = []
 
 

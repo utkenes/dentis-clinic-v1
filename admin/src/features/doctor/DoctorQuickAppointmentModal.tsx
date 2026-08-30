@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
-import { getDoctorProfile } from '../../lib/api/doctorPortalApi';
+import { getDoctorServices } from '../../lib/api/doctorPortalApi';
 import {
   doctorAppointmentsApi,
   PatientSearchResult,
@@ -13,11 +13,13 @@ import { Search, UserPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
 export interface DoctorQuickAppointmentModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSuccess?: () => void;
 }
 
 export const DoctorQuickAppointmentModal: React.FC<DoctorQuickAppointmentModalProps> = ({
   isOpen,
   onClose,
+  onSuccess,
 }) => {
   const queryClient = useQueryClient();
 
@@ -43,14 +45,22 @@ export const DoctorQuickAppointmentModal: React.FC<DoctorQuickAppointmentModalPr
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Fetch Doctor Profile & Services
-  const { data: doctorProfile } = useQuery({
-    queryKey: ['doctorProfile'],
-    queryFn: () => getDoctorProfile(),
+  // Fetch Doctor Services
+  const {
+    data: services = [],
+    isLoading: isLoadingServices,
+    isError: isServicesError,
+  } = useQuery({
+    queryKey: ['doctorServices'],
+    queryFn: () => getDoctorServices(),
     enabled: isOpen,
   });
 
-  const services = doctorProfile?.services || [];
+  useEffect(() => {
+    if (isOpen && services.length > 0 && !selectedServiceId) {
+      setSelectedServiceId(services[0].id);
+    }
+  }, [isOpen, services, selectedServiceId]);
 
   // Patient Search Query
   const { data: patientResults = [], isLoading: isSearching } = useQuery({
@@ -130,6 +140,7 @@ export const DoctorQuickAppointmentModal: React.FC<DoctorQuickAppointmentModalPr
       setSuccessMsg('Randevu başarıyla oluşturuldu.');
       queryClient.invalidateQueries({ queryKey: ['doctorAppointments'] });
       queryClient.invalidateQueries({ queryKey: ['doctorDashboard'] });
+      onSuccess?.();
       setTimeout(() => {
         onClose();
       }, 1200);
@@ -326,15 +337,23 @@ export const DoctorQuickAppointmentModal: React.FC<DoctorQuickAppointmentModalPr
                 className="w-full px-3 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 bg-white"
                 value={selectedServiceId || ''}
                 onChange={(e) => {
-                  setSelectedServiceId(Number(e.target.value));
+                  setSelectedServiceId(Number(e.target.value) || null);
                   setSelectedSlot(null);
                 }}
               >
-                {services.map((svc: any) => (
-                  <option key={svc.id} value={svc.id}>
-                    {svc.name} ({svc.duration_minutes} dk)
-                  </option>
-                ))}
+                {isLoadingServices ? (
+                  <option value="">Hizmetler yükleniyor...</option>
+                ) : isServicesError ? (
+                  <option value="">Hizmetler yüklenemedi.</option>
+                ) : services.length === 0 ? (
+                  <option value="">Bu doktor için aktif hizmet bulunamadı.</option>
+                ) : (
+                  services.map((svc: any) => (
+                    <option key={svc.id} value={svc.id}>
+                      {svc.name} ({svc.duration_minutes} dk)
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
