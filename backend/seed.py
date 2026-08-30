@@ -191,6 +191,11 @@ def seed_verilerini_yukle():
         print("Örnek doktor, hizmetler ve çalışma saatleri kontrol edildi: Dr. Selin Demir")
 
         db.commit()
+
+        # Zengin demo veri setini yükle
+        from seed_demo_data import seed_rich_demo_data
+        seed_rich_demo_data(db)
+
         print("Tohum verileri başarıyla yüklendi!")
     except Exception as e:
         db.rollback()

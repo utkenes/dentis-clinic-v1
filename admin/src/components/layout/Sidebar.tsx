@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings, Shield, Bell, FileCheck } from 'lucide-react';
+import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings, Shield, Bell, FileCheck, UserCheck } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useAuth } from '../../lib/auth/AuthContext';
 import { UserRole } from '../../types';
@@ -17,6 +17,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
     { label: 'Dashboard', path: '/dashboard', icon: Activity },
     { label: 'Randevular', path: '/appointments', icon: Calendar },
     { label: 'Doktorlar', path: '/doctors', icon: Stethoscope },
+    ...(role === UserRole.ADMIN ? [{ label: 'Personel', path: '/admin/staff', icon: UserCheck }] : []),
     { label: 'Hizmetler', path: '/services', icon: Briefcase },
     { label: 'Hastalar', path: '/patients', icon: Users },
     { label: 'Bildirimler', path: '/notifications', icon: Bell },

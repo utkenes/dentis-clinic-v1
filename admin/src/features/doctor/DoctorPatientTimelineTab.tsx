@@ -75,7 +75,7 @@ export const DoctorPatientTimelineTab: React.FC<DoctorPatientTimelineTabProps> =
               <div className="flex justify-between items-center">
                 <span className="font-bold text-gray-900">{evt.title}</span>
                 <span className="text-[11px] text-gray-400">
-                  {new Date(evt.timestamp).toLocaleString('tr-TR')}
+                  {new Date(evt.timestamp || evt.event_date || '').toLocaleString('tr-TR')}
                 </span>
               </div>
               {evt.description && <p className="text-gray-600">{evt.description}</p>}

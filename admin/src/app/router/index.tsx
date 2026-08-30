@@ -30,8 +30,11 @@ import { DoctorAppointmentDetailPage } from '../../features/doctor/DoctorAppoint
 import { DoctorSchedulePage } from '../../features/doctor/DoctorSchedulePage';
 import { DoctorTimeOffPage } from '../../features/doctor/DoctorTimeOffPage';
 import { DoctorProfilePage } from '../../features/doctor/DoctorProfilePage';
+import { DoctorPatientsPage } from '../../features/doctor/DoctorPatientsPage';
+import { DoctorPatientDetailPage } from '../../features/doctor/DoctorPatientDetailPage';
 
 import { AdminConsentTemplatesPage } from '../../features/admin/AdminConsentTemplatesPage';
+import { AdminStaffPage } from '../../features/admin/AdminStaffPage';
 
 import { Spinner } from '../../components/ui/Spinner';
 import { UserRole } from '../../types';
@@ -172,6 +175,14 @@ export const AppRouter: React.FC = () => {
               </AdminOnlyRoute>
             }
           />
+          <Route
+            path="/admin/staff"
+            element={
+              <AdminOnlyRoute>
+                <AdminStaffPage />
+              </AdminOnlyRoute>
+            }
+          />
           <Route path="/clinic" element={<ClinicSettingsPage />} />
         </Route>
 
@@ -189,6 +200,8 @@ export const AppRouter: React.FC = () => {
           <Route path="/doctor/dashboard" element={<DoctorDashboardPage />} />
           <Route path="/doctor/appointments" element={<DoctorAppointmentsPage />} />
           <Route path="/doctor/appointments/:id" element={<DoctorAppointmentDetailPage />} />
+          <Route path="/doctor/patients" element={<DoctorPatientsPage />} />
+          <Route path="/doctor/patients/:patientId" element={<DoctorPatientDetailPage />} />
           <Route path="/doctor/schedule" element={<DoctorSchedulePage />} />
           <Route path="/doctor/time-off" element={<DoctorTimeOffPage />} />
           <Route path="/doctor/profile" element={<DoctorProfilePage />} />
