@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Upload,
   FileCheck,
+  RotateCw,
 } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -39,12 +40,15 @@ import {
   getPatientQuickView,
 } from '../../lib/api/doctorPortalApi';
 
+import { doctorPatientsApi } from '../../lib/api/doctorPatientsApi';
+
 export const DoctorAppointmentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
   const [appointment, setAppointment] = useState<Appointment | null>(null);
   const [patientSummary, setPatientSummary] = useState<PatientQuickView | null>(null);
+  const [clinicalNotes, setClinicalNotes] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
@@ -69,15 +73,25 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
   const appId = id ? parseInt(id, 10) : 0;
 
   const fetchDetail = async () => {
-    if (!appId) return;
+    if (!id || isNaN(appId) || appId <= 0) {
+      setError('Geçersiz randevu numarası.');
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
       const appData = await getDoctorAppointmentDetail(appId);
       setAppointment(appData);
 
-      const pSummary = await getPatientQuickView(appData.patient_id);
-      setPatientSummary(pSummary);
+      if (appData?.patient_id) {
+        const [pSummary, cHistory] = await Promise.all([
+          getPatientQuickView(appData.patient_id).catch(() => null),
+          doctorPatientsApi.getPatientClinicalHistory(appData.patient_id).catch(() => ({ notes: [], procedures: [] })),
+        ]);
+        setPatientSummary(pSummary);
+        setClinicalNotes(cHistory?.notes || []);
+      }
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Randevu detayı yüklenemedi.');
     } finally {
@@ -155,11 +169,16 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
 
   if (error || !appointment) {
     return (
-      <div className="p-6 bg-red-50 text-red-700 rounded-xl space-y-4">
+      <div className="p-6 bg-red-50 border border-red-200 text-red-700 rounded-xl space-y-4 max-w-xl mx-auto shadow-xs">
         <p className="font-semibold">{error || 'Randevu bulunamadı.'}</p>
-        <Button variant="outline" onClick={() => navigate('/doctor/appointments')}>
-          <ArrowLeft className="w-4 h-4 mr-2" /> Listeye Dön
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => fetchDetail()}>
+            <RotateCw className="w-4 h-4 mr-2" /> Tekrar Dene
+          </Button>
+          <Button variant="outline" onClick={() => navigate('/doctor/appointments')}>
+            <ArrowLeft className="w-4 h-4 mr-2" /> Listeye Dön
+          </Button>
+        </div>
       </div>
     );
   }
@@ -309,16 +328,16 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
           {/* Clinical Notes */}
           <div>
             <h3 className="text-sm font-bold text-gray-900 mb-2 flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-gray-600" /> Klinik Notlar ({patientSummary.clinical_notes.length})
+              <FileText className="w-4 h-4 text-gray-600" /> Klinik Notlar ({clinicalNotes.length})
             </h3>
-            {patientSummary.clinical_notes.length === 0 ? (
+            {clinicalNotes.length === 0 ? (
               <p className="text-xs text-gray-500 italic">Henüz klinik not bulunmuyor.</p>
             ) : (
               <div className="space-y-2 max-h-48 overflow-y-auto">
-                {patientSummary.clinical_notes.map((note: any) => (
+                {clinicalNotes.map((note: any) => (
                   <div key={note.id} className="p-3 bg-gray-50 rounded-lg text-xs space-y-1 border">
                     <div className="flex justify-between font-semibold text-gray-800">
-                      <span>{note.note_type}</span>
+                      <span>{note.note_type || 'GENERAL'}</span>
                       <span className="text-gray-500">{new Date(note.created_at).toLocaleDateString('tr-TR')}</span>
                     </div>
                     <p className="text-gray-700">{note.content}</p>
