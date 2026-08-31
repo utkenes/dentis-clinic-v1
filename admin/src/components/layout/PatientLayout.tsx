@@ -12,6 +12,8 @@ import {
   X,
   Image as ImageIcon,
   FileCheck,
+  Pill,
+  BookOpen,
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth/AuthContext';
 
@@ -29,6 +31,8 @@ export const PatientLayout: React.FC = () => {
     { label: 'Ana Sayfa', path: '/patient', icon: Home },
     { label: 'Randevu Al', path: '/patient/book', icon: CalendarPlus },
     { label: 'Randevularım', path: '/patient/appointments', icon: Calendar },
+    { label: 'Reçetelerim', path: '/patient/prescriptions', icon: Pill },
+    { label: 'Bakım Talimatlarım', path: '/patient/instructions', icon: BookOpen },
     { label: 'Sağlık Belgelerim', path: '/patient/documents', icon: ImageIcon },
     { label: 'Onam Formları', path: '/patient/consents', icon: FileCheck },
     { label: 'Profilim', path: '/patient/profile', icon: UserIcon },

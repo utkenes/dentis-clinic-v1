@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings, Shield, Bell, FileCheck, UserCheck } from 'lucide-react';
+import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings, Shield, Bell, FileCheck, UserCheck, Wrench, Building2, BookOpen, CalendarClock, CheckSquare } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useAuth } from '../../lib/auth/AuthContext';
 import { UserRole } from '../../types';
@@ -20,6 +20,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
     ...(role === UserRole.ADMIN ? [{ label: 'Personel', path: '/admin/staff', icon: UserCheck }] : []),
     { label: 'Hizmetler', path: '/services', icon: Briefcase },
     { label: 'Hastalar', path: '/patients', icon: Users },
+    { label: 'Lab İşleri', path: '/admin/lab-jobs', icon: Wrench },
+    ...(role === UserRole.ADMIN ? [{ label: 'Dental Lablar', path: '/admin/labs', icon: Building2 }] : []),
+    ...(role === UserRole.ADMIN ? [{ label: 'Bakım Şablonları', path: '/admin/instruction-templates', icon: BookOpen }] : []),
+    { label: 'Hasta Takipleri', path: '/admin/recalls', icon: CalendarClock },
+    { label: 'Klinik Görevler', path: '/admin/tasks', icon: CheckSquare },
     { label: 'Bildirimler', path: '/notifications', icon: Bell },
     ...(role === UserRole.ADMIN ? [{ label: 'Onam Şablonları', path: '/admin/consent-templates', icon: FileCheck }] : []),
     ...(role === UserRole.ADMIN ? [{ label: 'Denetim İzi', path: '/audit-logs', icon: Shield }] : []),

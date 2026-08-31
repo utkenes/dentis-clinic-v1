@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Activity, Calendar, Clock, Coffee, User, Stethoscope, Users } from 'lucide-react';
+import { Activity, Calendar, Clock, Coffee, User, Stethoscope, Users, Wrench, CalendarClock, CheckSquare } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useAuth } from '../../lib/auth/AuthContext';
 
@@ -16,6 +16,9 @@ export const DoctorSidebar: React.FC<DoctorSidebarProps> = ({ isMobileOpen = fal
     { label: 'Dashboard', path: '/doctor/dashboard', icon: Activity },
     { label: 'Randevularım', path: '/doctor/appointments', icon: Calendar },
     { label: 'Hastalarım', path: '/doctor/patients', icon: Users },
+    { label: 'Lab İşlerim', path: '/doctor/lab-jobs', icon: Wrench },
+    { label: 'Kontrollerim', path: '/doctor/recalls', icon: CalendarClock },
+    { label: 'Görevlerim', path: '/doctor/tasks', icon: CheckSquare },
     { label: 'Takvimim', path: '/doctor/schedule', icon: Clock },
     { label: 'İzin Taleplerim', path: '/doctor/time-off', icon: Coffee },
     { label: 'Profilim', path: '/doctor/profile', icon: User },
