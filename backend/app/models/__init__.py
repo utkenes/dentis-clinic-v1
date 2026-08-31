@@ -20,6 +20,10 @@ from app.models.clinical import (
 from app.models.patient_intake import PatientIntake, IntakeStatus
 from app.models.clinical_document import ClinicalDocument, DocumentType
 from app.models.consent import ConsentTemplate, PatientConsent, ConsentType, ConsentStatus
+from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
+from app.models.instruction import PostTreatmentInstructionTemplate, PatientInstruction
+from app.models.dental_lab import DentalLab, LabJob, LabJobType, LabJobStatus
+from app.models.recall_task import Recall, RecallType, RecallStatus, ClinicalTask, TaskStatus, PriorityLevel
 
 __all__ = [
     "Base",
@@ -53,5 +57,20 @@ __all__ = [
     "PatientConsent",
     "ConsentType",
     "ConsentStatus",
+    "Prescription",
+    "PrescriptionItem",
+    "PrescriptionStatus",
+    "PostTreatmentInstructionTemplate",
+    "PatientInstruction",
+    "DentalLab",
+    "LabJob",
+    "LabJobType",
+    "LabJobStatus",
+    "Recall",
+    "RecallType",
+    "RecallStatus",
+    "ClinicalTask",
+    "TaskStatus",
+    "PriorityLevel",
 ]
 
