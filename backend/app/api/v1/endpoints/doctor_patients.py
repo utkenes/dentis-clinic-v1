@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, desc, asc
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_doktor_getir
+from app.api.deps import mevcut_doktor_getir, mevcut_kullaniciyi_getir
+from app.services import timeline_service
+from app.models.user import User
 from app.models.doctor import Doctor
 from app.models.patient import Patient
 from app.models.appointment import Appointment, AppointmentStatus
@@ -33,16 +35,8 @@ from app.schemas.phase13 import (
     ClinicalDocumentResponse,
     PatientIntakeResponse,
     PatientConsentResponse,
+    TimelineEvent,
 )
-from pydantic import BaseModel
-
-
-class TimelineEvent(BaseModel):
-    id: str
-    event_type: str
-    title: str
-    description: Optional[str] = None
-    event_date: datetime
 from app.services.doctor_patient_relationship import verify_doctor_patient_relationship
 
 router = APIRouter()
@@ -439,62 +433,8 @@ def hasta_zaman_cizelgesini_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
     mevcut_doktor: Doctor = Depends(mevcut_doktor_getir),
+    mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ) -> Any:
     """Lazy-Loaded: Hastaya ait kronolojik zaman çizelgesini (Timeline) getirir."""
     verify_doctor_patient_relationship(db, mevcut_doktor, patient_id)
-    events: List[TimelineEvent] = []
-
-    # Randevular
-    apps = db.query(Appointment).filter(Appointment.patient_id == patient_id, Appointment.clinic_id == mevcut_doktor.clinic_id).all()
-    for a in apps:
-        events.append(
-            TimelineEvent(
-                id=f"app_{a.id}",
-                event_type="APPOINTMENT",
-                title=f"Randevu ({a.status.value})",
-                description=a.notes,
-                event_date=a.start_datetime,
-            )
-        )
-
-    # Notlar
-    notes = db.query(ClinicalNote).filter(ClinicalNote.patient_id == patient_id, ClinicalNote.clinic_id == mevcut_doktor.clinic_id).all()
-    for n in notes:
-        events.append(
-            TimelineEvent(
-                id=f"note_{n.id}",
-                event_type="CLINICAL_NOTE",
-                title=f"Klinik Not ({n.note_type})",
-                description=n.content,
-                event_date=n.created_at,
-            )
-        )
-
-    # İşlemler
-    procs = db.query(ClinicalProcedure).filter(ClinicalProcedure.patient_id == patient_id, ClinicalProcedure.clinic_id == mevcut_doktor.clinic_id).all()
-    for p in procs:
-        events.append(
-            TimelineEvent(
-                id=f"proc_{p.id}",
-                event_type="PROCEDURE",
-                title=f"Uygulanan İşlem: {p.procedure_name}",
-                description=p.notes,
-                event_date=p.performed_at,
-            )
-        )
-
-    # Dokümanlar
-    docs = db.query(ClinicalDocument).filter(ClinicalDocument.patient_id == patient_id, ClinicalDocument.clinic_id == mevcut_doktor.clinic_id, ClinicalDocument.is_deleted == False).all()
-    for d in docs:
-        events.append(
-            TimelineEvent(
-                id=f"doc_{d.id}",
-                event_type="DOCUMENT",
-                title=f"Doküman Yüklendi: {d.title}",
-                description=f"Tür: {d.document_type.value}",
-                event_date=d.document_date,
-            )
-        )
-
-    events.sort(key=lambda x: x.event_date, reverse=True)
-    return events
+    return timeline_service.get_patient_timeline(db, mevcut_kullanici, patient_id)

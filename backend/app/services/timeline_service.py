@@ -1,5 +1,5 @@
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
@@ -134,6 +134,102 @@ def get_patient_timeline(
             metadata={"consent_id": consent.id, "status": consent.status.value},
         ))
 
+    # 6. Prescriptions
+    from app.models.prescription import Prescription, PrescriptionStatus
+    rx_query = db.query(Prescription).filter(
+        Prescription.patient_id == patient.id,
+        Prescription.clinic_id == request_user.clinic_id,
+    )
+    if request_user.role == UserRole.PATIENT:
+        rx_query = rx_query.filter(Prescription.status == PrescriptionStatus.ISSUED)
+    
+    for rx in rx_query.all():
+        events.append(TimelineEvent(
+            id=f"prescription-{rx.id}",
+            event_type="PRESCRIPTION",
+            title=f"Reçete ({rx.status.value})",
+            description=rx.notes or f"{len(rx.items)} Kalem İlaç",
+            timestamp=rx.issued_at or rx.created_at,
+            metadata={"prescription_id": rx.id, "status": rx.status.value},
+        ))
+
+    # 7. Patient Care Instructions
+    from app.models.instruction import PatientInstruction
+    instructions = db.query(PatientInstruction).filter(
+        PatientInstruction.patient_id == patient.id,
+        PatientInstruction.clinic_id == request_user.clinic_id,
+    ).all()
+    for inst in instructions:
+        events.append(TimelineEvent(
+            id=f"instruction-{inst.id}",
+            event_type="INSTRUCTION",
+            title=f"Bakım Talimatı: {inst.title}",
+            description=inst.content_snapshot[:150] + ("..." if len(inst.content_snapshot) > 150 else ""),
+            timestamp=inst.issued_at,
+            metadata={"instruction_id": inst.id},
+        ))
+
+    # 8. Dental Lab Jobs
+    from app.models.dental_lab import LabJob, LabJobStatus
+    from app.services.lab_service import calculate_lab_job_derived_properties
+    lab_jobs = db.query(LabJob).filter(
+        LabJob.patient_id == patient.id,
+        LabJob.clinic_id == request_user.clinic_id,
+    ).all()
+    for job in lab_jobs:
+        is_overdue, patient_text = calculate_lab_job_derived_properties(job)
+        disp_title = f"Laboratuvar İşi ({patient_text})" if request_user.role == UserRole.PATIENT else f"Lab İşi: {job.job_type.value} ({job.status.value})"
+        disp_desc = f"Diş: {job.tooth_numbers or 'Genel'}" if request_user.role == UserRole.PATIENT else f"Materyal: {job.material or '-'}, Renk: {job.shade or '-'}"
+        events.append(TimelineEvent(
+            id=f"labjob-{job.id}",
+            event_type="LAB_JOB",
+            title=disp_title,
+            description=disp_desc,
+            timestamp=job.returned_at or job.delivered_at or job.created_at,
+            metadata={"lab_job_id": job.id, "status": job.status.value, "is_overdue": is_overdue},
+        ))
+
+    # 9. Recalls
+    from app.models.recall_task import Recall, RecallStatus
+    recall_query = db.query(Recall).filter(
+        Recall.patient_id == patient.id,
+        Recall.clinic_id == request_user.clinic_id,
+    )
+    if request_user.role == UserRole.PATIENT:
+        recall_query = recall_query.filter(Recall.status.in_([RecallStatus.SCHEDULED, RecallStatus.COMPLETED]))
+
+    for rec in recall_query.all():
+        events.append(TimelineEvent(
+            id=f"recall-{rec.id}",
+            event_type="RECALL",
+            title=f"Kontrol / Takip ({rec.recall_type.value})",
+            description=f"Durum: {rec.status.value} | Tarih: {rec.due_date.strftime('%d.%m.%Y')}",
+            timestamp=rec.completed_at or datetime.combine(rec.due_date, datetime.min.time()).replace(tzinfo=timezone.utc),
+            metadata={"recall_id": rec.id, "status": rec.status.value},
+        ))
+
+    # 10. Clinical Tasks (EXCLUDED FOR PATIENT ROLE)
+    if request_user.role != UserRole.PATIENT:
+        from app.models.recall_task import ClinicalTask
+        tasks = db.query(ClinicalTask).filter(
+            ClinicalTask.patient_id == patient.id,
+            ClinicalTask.clinic_id == request_user.clinic_id,
+        ).all()
+        for t in tasks:
+            events.append(TimelineEvent(
+                id=f"task-{t.id}",
+                event_type="CLINICAL_TASK",
+                title=f"Klinik Görev: {t.title}",
+                description=f"Durum: {t.status.value} | Öncelik: {t.priority.value}",
+                timestamp=t.completed_at or t.created_at,
+                metadata={"task_id": t.id, "status": t.status.value},
+            ))
+
+    def ensure_utc(dt: datetime) -> datetime:
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=timezone.utc)
+        return dt
+
     # Sort descending by timestamp
-    events.sort(key=lambda e: e.timestamp, reverse=True)
+    events.sort(key=lambda e: ensure_utc(e.timestamp), reverse=True)
     return events

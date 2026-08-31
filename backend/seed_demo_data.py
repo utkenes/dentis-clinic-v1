@@ -497,5 +497,235 @@ def seed_rich_demo_data(db: Session) -> None:
                 )
             )
 
+    # 13. Phase 14 Data: Bakım Talimat Şablonları (PostTreatmentInstructionTemplate)
+    from app.models.instruction import PostTreatmentInstructionTemplate, PatientInstruction
+    from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
+    from app.models.dental_lab import DentalLab, LabJob, LabJobType, LabJobStatus
+    from app.models.recall_task import Recall, RecallType, RecallStatus, ClinicalTask, TaskStatus, PriorityLevel
+
+    inst_templates_seed = [
+        ("Diş Çekimi Sonrası Bakım Talimatı", "EXTRACTION", "1. İlk 2 saat gazlı bezi ısırmaya devam ediniz.\n2. Tükürmeyiniz ve çalkalamayınız.\n3. Sıcak yiyecek ve içeceklerden kaçınınız.\n4. Ağrı durumunda önerilen ağrı kesiciyi kullanınız."),
+        ("Kanal Tedavisi Sonrası Kullanım Talimatı", "ROOT_CANAL", "1. Anestezi geçene kadar çiğneme yapmayınız.\n2. Tedavili diş tarafında sert gıdalar kırmayınız.\n3. Hafif hassasiyet normaldir."),
+        ("İmplant Cerrahi Sonrası Bakım Rehberi", "IMPLANT", "1. Operasyon bölgesine dışarıdan buz presi uygulayınız.\n2. Verilen antibiyotik ve gargara reçetesini düzenli kullanınız.\n3. Sigara ve alkol tüketmeyiniz."),
+    ]
+    db_inst_templates = []
+    for t_title, t_proc, t_cont in inst_templates_seed:
+        ex_it = db.query(PostTreatmentInstructionTemplate).filter(
+            PostTreatmentInstructionTemplate.clinic_id == clinic.id,
+            PostTreatmentInstructionTemplate.title == t_title,
+        ).first()
+        if not ex_it:
+            ex_it = PostTreatmentInstructionTemplate(
+                clinic_id=clinic.id,
+                title=t_title,
+                procedure_type=t_proc,
+                content=t_cont,
+                is_active=True,
+                created_by_user_id=doc1.user_id,
+            )
+            db.add(ex_it)
+            db.flush()
+        db_inst_templates.append(ex_it)
+
+    # 14. Phase 14 Data: Reçeteler (Prescriptions & PrescriptionItems)
+    ex_rx = db.query(Prescription).filter(Prescription.clinic_id == clinic.id).first()
+    if not ex_rx:
+        rx1 = Prescription(
+            clinic_id=clinic.id,
+            patient_id=patients[0].id,
+            doctor_id=doc1.id,
+            created_by_user_id=doc1.user_id,
+            status=PrescriptionStatus.ISSUED,
+            notes="Diş çekimi sonrası enfeksiyon önleyici reçete.",
+            issued_at=datetime.now(timezone.utc) - timedelta(days=2),
+        )
+        db.add(rx1)
+        db.flush()
+        db.add_all([
+            PrescriptionItem(prescription_id=rx1.id, medication_name="Amoxicillin 1000 mg", dosage="1000 mg", route="oral", frequency="2x daily", duration="7 days", instructions="Yemeklerden sonra", sort_order=0),
+            PrescriptionItem(prescription_id=rx1.id, medication_name="Paracetamol 500 mg", dosage="500 mg", route="oral", frequency="3x daily", duration="3 days", instructions="Ağrı durumunda", sort_order=1),
+        ])
+
+        rx2 = Prescription(
+            clinic_id=clinic.id,
+            patient_id=patients[1].id,
+            doctor_id=doc1.id,
+            created_by_user_id=doc1.user_id,
+            status=PrescriptionStatus.DRAFT,
+            notes="Kanal tedavisi hazırlık taslağı.",
+        )
+        db.add(rx2)
+        db.flush()
+        db.add(PrescriptionItem(prescription_id=rx2.id, medication_name="Ibuprofen 400 mg", dosage="400 mg", route="oral", frequency="2x daily", duration="5 days", instructions="Tok karnına", sort_order=0))
+
+    # 15. Phase 14 Data: Hastaya Tanımlı Bakım Talimatları (PatientInstructions)
+    ex_pi = db.query(PatientInstruction).filter(PatientInstruction.clinic_id == clinic.id).first()
+    if not ex_pi and db_inst_templates:
+        db.add(
+            PatientInstruction(
+                clinic_id=clinic.id,
+                patient_id=patients[0].id,
+                doctor_id=doc1.id,
+                template_id=db_inst_templates[0].id,
+                title=db_inst_templates[0].title,
+                content_snapshot=db_inst_templates[0].content,
+                issued_at=datetime.now(timezone.utc) - timedelta(days=2),
+                created_by_user_id=doc1.user_id,
+            )
+        )
+
+    # 16. Phase 14 Data: Dental Laboratuvarlar (DentalLabs)
+    lab_seeds = [
+        ("DentArt Protez & Zirkonyum Lab", "Murat Usta", "02125551234", "info@dentartlab.com", "Kadıköy / İstanbul"),
+        ("ProEstetik Dental Laboratuvarı", "Ahmet Bey", "02164449876", "siparis@proestetiklab.com", "Ataşehir / İstanbul"),
+    ]
+    db_labs = []
+    for l_name, l_contact, l_phone, l_email, l_addr in lab_seeds:
+        ex_l = db.query(DentalLab).filter(DentalLab.clinic_id == clinic.id, DentalLab.name == l_name).first()
+        if not ex_l:
+            ex_l = DentalLab(
+                clinic_id=clinic.id,
+                name=l_name,
+                contact_name=l_contact,
+                phone=l_phone,
+                email=l_email,
+                address=l_addr,
+                is_active=True,
+            )
+            db.add(ex_l)
+            db.flush()
+        db_labs.append(ex_l)
+
+    # 17. Phase 14 Data: Laboratuvar İşleri (LabJobs with state machine & derived overdue test)
+    ex_lj = db.query(LabJob).filter(LabJob.clinic_id == clinic.id).first()
+    if not ex_lj and db_labs:
+        today_d = date.today()
+        # Job 1: In progress and OVERDUE (expected return date was yesterday)
+        db.add(
+            LabJob(
+                clinic_id=clinic.id,
+                patient_id=patients[0].id,
+                doctor_id=doc1.id,
+                lab_id=db_labs[0].id,
+                job_type=LabJobType.CROWN,
+                status=LabJobStatus.SENT_TO_LAB,
+                tooth_numbers="11,12",
+                material="Zirconia",
+                shade="A2",
+                notes="Estetik zirkonyum kaplama. Estetik ön bölge.",
+                sent_at=datetime.now(timezone.utc) - timedelta(days=5),
+                expected_return_date=today_d - timedelta(days=2),  # Derived overdue = True
+                created_by_user_id=doc1.user_id,
+            )
+        )
+        # Job 2: Ready for patient
+        db.add(
+            LabJob(
+                clinic_id=clinic.id,
+                patient_id=patients[1].id,
+                doctor_id=doc1.id,
+                lab_id=db_labs[1].id,
+                job_type=LabJobType.IMPLANT_PROSTHESIS,
+                status=LabJobStatus.READY_FOR_PATIENT,
+                tooth_numbers="46",
+                material="Titanium / Porcelain",
+                shade="A3",
+                notes="İmplant üstü porselen kron.",
+                sent_at=datetime.now(timezone.utc) - timedelta(days=10),
+                returned_at=datetime.now(timezone.utc) - timedelta(days=1),
+                expected_return_date=today_d - timedelta(days=1),
+                created_by_user_id=doc1.user_id,
+            )
+        )
+        # Job 3: Delivered
+        db.add(
+            LabJob(
+                clinic_id=clinic.id,
+                patient_id=patients[2].id,
+                doctor_id=doc1.id,
+                lab_id=db_labs[0].id,
+                job_type=LabJobType.NIGHT_GUARD,
+                status=LabJobStatus.DELIVERED,
+                tooth_numbers="Alt Çene",
+                material="Hard/Soft Acrylic",
+                notes="Bruksizm gece plağı.",
+                sent_at=datetime.now(timezone.utc) - timedelta(days=15),
+                returned_at=datetime.now(timezone.utc) - timedelta(days=5),
+                delivered_at=datetime.now(timezone.utc) - timedelta(days=4),
+                expected_return_date=today_d - timedelta(days=5),
+                created_by_user_id=doc1.user_id,
+            )
+        )
+
+    # 18. Phase 14 Data: Kontrol ve Takip (Recalls)
+    ex_rec = db.query(Recall).filter(Recall.clinic_id == clinic.id).first()
+    if not ex_rec:
+        today_d = date.today()
+        # Recall 1: Open, due today
+        db.add(
+            Recall(
+                clinic_id=clinic.id,
+                patient_id=patients[0].id,
+                doctor_id=doc1.id,
+                recall_type=RecallType.POST_EXTRACTION,
+                due_date=today_d,
+                status=RecallStatus.OPEN,
+                priority=PriorityLevel.HIGH,
+                notes="Çekim sonrası yara iyileşmesi kontrolü.",
+                created_by_user_id=doc1.user_id,
+            )
+        )
+        # Recall 2: Scheduled with linked appointment
+        if created_appointments:
+            db.add(
+                Recall(
+                    clinic_id=clinic.id,
+                    patient_id=patients[1].id,
+                    doctor_id=doc1.id,
+                    appointment_id=created_appointments[0].id,
+                    recall_type=RecallType.ROUTINE_CHECKUP,
+                    due_date=today_d + timedelta(days=7),
+                    status=RecallStatus.SCHEDULED,
+                    priority=PriorityLevel.NORMAL,
+                    notes="6 aylık rutin kontrol ve detertraj.",
+                    created_by_user_id=doc1.user_id,
+                )
+            )
+
+    admin_user = db.query(User).filter(User.clinic_id == clinic.id, User.role == UserRole.ADMIN).first()
+    creator_id = admin_user.id if admin_user else doc1.user_id
+
+    # 19. Phase 14 Data: Klinik Görevler (ClinicalTasks)
+    ex_task = db.query(ClinicalTask).filter(ClinicalTask.clinic_id == clinic.id).first()
+    if not ex_task:
+        today_d = date.today()
+        db.add(
+            ClinicalTask(
+                clinic_id=clinic.id,
+                patient_id=patients[0].id,
+                doctor_id=doc1.id,
+                assigned_user_id=doc1.user_id,
+                title="Panoramik Röntgen Değerlendirmesi",
+                description="Hastanın 18-28 gömülü 20 yaş dişi durumunu değerlendiriniz.",
+                status=TaskStatus.OPEN,
+                priority=PriorityLevel.HIGH,
+                due_date=today_d,
+                created_by_user_id=creator_id,
+            )
+        )
+        db.add(
+            ClinicalTask(
+                clinic_id=clinic.id,
+                patient_id=patients[1].id,
+                assigned_user_id=staff1_user.id,
+                title="Protez Lab Sonucu Takibi",
+                description="DentArt lab ile görüşülüp zirkonyum provanın teslimatı teyit edilecek.",
+                status=TaskStatus.IN_PROGRESS,
+                priority=PriorityLevel.NORMAL,
+                due_date=today_d + timedelta(days=1),
+                created_by_user_id=doc1.user_id,
+            )
+        )
+
     db.commit()
     print("--- Zengin Demo Veri Yüklemesi Tamamlandı! ---")
