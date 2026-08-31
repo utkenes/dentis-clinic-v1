@@ -20,6 +20,10 @@ import { DoctorDocumentUploadModal } from './DoctorDocumentUploadModal';
 import { DoctorQuickAppointmentModal } from './DoctorQuickAppointmentModal';
 import { DoctorPatientTimelineTab } from './DoctorPatientTimelineTab';
 import { PatientIntakeSummary } from '../../components/intake/PatientIntakeSummary';
+import { DoctorPatientPrescriptionsTab } from './workspaceTabs/DoctorPatientPrescriptionsTab';
+import { DoctorPatientInstructionsTab } from './workspaceTabs/DoctorPatientInstructionsTab';
+import { DoctorPatientLabJobsTab } from './workspaceTabs/DoctorPatientLabJobsTab';
+import { DoctorPatientRecallsTasksTab } from './workspaceTabs/DoctorPatientRecallsTasksTab';
 
 type ActiveTab =
   | 'overview'
@@ -30,7 +34,11 @@ type ActiveTab =
   | 'x_rays'
   | 'intake'
   | 'consents'
-  | 'timeline';
+  | 'timeline'
+  | 'prescriptions'
+  | 'instructions'
+  | 'lab_jobs'
+  | 'recalls_tasks';
 
 export const DoctorPatientDetailPage: React.FC = () => {
   const { patientId } = useParams<{ patientId: string }>();
@@ -69,7 +77,7 @@ export const DoctorPatientDetailPage: React.FC = () => {
     if (!idNum || activeTab === 'overview' || tabData[activeTab]) return;
 
     setTabLoading(true);
-    let promise: Promise<any>;
+    let promise: Promise<any> | null = null;
 
     switch (activeTab) {
       case 'appointments':
@@ -96,6 +104,11 @@ export const DoctorPatientDetailPage: React.FC = () => {
       case 'timeline':
         promise = doctorPatientsApi.getPatientTimeline(idNum);
         break;
+    }
+
+    if (!promise) {
+      setTabLoading(false);
+      return;
     }
 
     promise
@@ -127,6 +140,10 @@ export const DoctorPatientDetailPage: React.FC = () => {
   const tabs: { id: ActiveTab; label: string }[] = [
     { id: 'overview', label: 'Genel Bakış' },
     { id: 'appointments', label: 'Randevular' },
+    { id: 'prescriptions', label: 'Reçeteler' },
+    { id: 'instructions', label: 'Bakım Talimatları' },
+    { id: 'lab_jobs', label: 'Lab İşleri' },
+    { id: 'recalls_tasks', label: 'Hatırlatma & Görevler' },
     { id: 'clinical_history', label: 'Klinik Geçmiş' },
     { id: 'treatment_plans', label: 'Tedavi Planları' },
     { id: 'documents', label: 'Dokümanlar' },
@@ -478,6 +495,22 @@ export const DoctorPatientDetailPage: React.FC = () => {
 
               {activeTab === 'timeline' && (
                 <DoctorPatientTimelineTab patientId={idNum} />
+              )}
+
+              {activeTab === 'prescriptions' && (
+                <DoctorPatientPrescriptionsTab patientId={idNum} />
+              )}
+
+              {activeTab === 'instructions' && (
+                <DoctorPatientInstructionsTab patientId={idNum} />
+              )}
+
+              {activeTab === 'lab_jobs' && (
+                <DoctorPatientLabJobsTab patientId={idNum} />
+              )}
+
+              {activeTab === 'recalls_tasks' && (
+                <DoctorPatientRecallsTasksTab patientId={idNum} />
               )}
             </>
           )}
