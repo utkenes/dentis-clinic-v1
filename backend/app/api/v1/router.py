@@ -30,6 +30,17 @@ from app.api.v1.endpoints import (
     doctor_documents,
     admin_consent_templates,
     documents,
+    doctor_prescriptions,
+    patient_prescriptions,
+    admin_instruction_templates,
+    doctor_instructions,
+    patient_instructions,
+    admin_labs,
+    doctor_lab_jobs,
+    admin_recalls,
+    doctor_recalls,
+    admin_tasks,
+    doctor_tasks,
 )
 
 api_router = APIRouter()
@@ -40,11 +51,22 @@ api_router.include_router(doctor_patients.router, prefix="/doctor", tags=["Docto
 api_router.include_router(doctor.router, prefix="/doctor", tags=["Doctor Portal"])
 api_router.include_router(doctor_intake.router, prefix="/doctor", tags=["Doctor Intake"])
 api_router.include_router(doctor_documents.router, prefix="/doctor", tags=["Doctor Documents & Timeline"])
+api_router.include_router(doctor_prescriptions.router, prefix="/doctor", tags=["Doctor Prescriptions"])
+api_router.include_router(doctor_instructions.router, prefix="/doctor", tags=["Doctor Care Instructions"])
+api_router.include_router(doctor_lab_jobs.router, prefix="/doctor", tags=["Doctor Dental Lab Jobs"])
+api_router.include_router(doctor_recalls.router, prefix="/doctor", tags=["Doctor Recalls"])
+api_router.include_router(doctor_tasks.router, prefix="/doctor", tags=["Doctor Clinical Tasks"])
 api_router.include_router(patient_intake.router, prefix="/patient", tags=["Patient Intake"])
 api_router.include_router(patient_documents.router, prefix="/patient/documents", tags=["Patient Documents"])
 api_router.include_router(patient_consents.router, prefix="/patient/consents", tags=["Patient Consents"])
+api_router.include_router(patient_prescriptions.router, prefix="/patient", tags=["Patient Prescriptions"])
+api_router.include_router(patient_instructions.router, prefix="/patient", tags=["Patient Instructions"])
 api_router.include_router(documents.router, prefix="/documents", tags=["Secure Documents"])
 api_router.include_router(admin_consent_templates.router, prefix="/admin/consent-templates", tags=["Admin Consent Templates"])
+api_router.include_router(admin_instruction_templates.router, prefix="/admin/instruction-templates", tags=["Admin Instruction Templates"])
+api_router.include_router(admin_labs.router, prefix="/admin", tags=["Admin Dental Labs & Lab Jobs"])
+api_router.include_router(admin_recalls.router, prefix="/admin", tags=["Admin Recalls"])
+api_router.include_router(admin_tasks.router, prefix="/admin", tags=["Admin Clinical Tasks"])
 api_router.include_router(admin_doctors.router, prefix="/admin/doctors", tags=["Admin Doctors"])
 api_router.include_router(admin_staff.router, prefix="/admin/users", tags=["Admin Staff User Management"])
 api_router.include_router(admin_services.router, prefix="/admin/services", tags=["Admin Services"])
