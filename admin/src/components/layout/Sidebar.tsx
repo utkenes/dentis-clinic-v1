@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings, Shield, Bell, FileCheck, UserCheck, Wrench, Building2, BookOpen, CalendarClock, CheckSquare } from 'lucide-react';
+import { Activity, Calendar, Stethoscope, Briefcase, Users, Settings, Shield, Bell, FileCheck, UserCheck, Wrench, Building2, BookOpen, CalendarClock, CheckSquare, Armchair, LayoutDashboard } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useAuth } from '../../lib/auth/AuthContext';
 import { UserRole } from '../../types';
@@ -14,8 +14,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
   const { role } = useAuth();
 
   const navItems = [
-    { label: 'Dashboard', path: '/dashboard', icon: Activity },
+    { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { label: 'Canlı Operasyon', path: '/admin/operations', icon: Activity },
     { label: 'Randevular', path: '/appointments', icon: Calendar },
+    { label: 'Tedavi Odaları', path: '/admin/treatment-rooms', icon: Armchair },
     { label: 'Doktorlar', path: '/doctors', icon: Stethoscope },
     ...(role === UserRole.ADMIN ? [{ label: 'Personel', path: '/admin/staff', icon: UserCheck }] : []),
     { label: 'Hizmetler', path: '/services', icon: Briefcase },

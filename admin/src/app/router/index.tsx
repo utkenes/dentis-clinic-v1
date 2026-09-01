@@ -41,10 +41,13 @@ import { AdminLabJobsPage } from '../../pages/admin/AdminLabJobsPage';
 import { AdminInstructionTemplatesPage } from '../../pages/admin/AdminInstructionTemplatesPage';
 import { AdminRecallsPage } from '../../pages/admin/AdminRecallsPage';
 import { AdminTasksPage } from '../../pages/admin/AdminTasksPage';
+import { AdminOperationsPage } from '../../pages/admin/AdminOperationsPage';
+import { AdminTreatmentRoomsPage } from '../../pages/admin/AdminTreatmentRoomsPage';
 
 import { DoctorLabJobsPage } from '../../pages/doctor/DoctorLabJobsPage';
 import { DoctorRecallsPage } from '../../pages/doctor/DoctorRecallsPage';
 import { DoctorTasksPage } from '../../pages/doctor/DoctorTasksPage';
+import { DoctorTodayPage } from '../../pages/doctor/DoctorTodayPage';
 
 import { PatientPrescriptionsPage } from '../../pages/patient/PatientPrescriptionsPage';
 import { PatientInstructionsPage } from '../../pages/patient/PatientInstructionsPage';
@@ -201,6 +204,8 @@ export const AppRouter: React.FC = () => {
           <Route path="/admin/instruction-templates" element={<AdminInstructionTemplatesPage />} />
           <Route path="/admin/recalls" element={<AdminRecallsPage />} />
           <Route path="/admin/tasks" element={<AdminTasksPage />} />
+          <Route path="/admin/operations" element={<AdminOperationsPage />} />
+          <Route path="/admin/treatment-rooms" element={<AdminTreatmentRoomsPage />} />
           <Route path="/clinic" element={<ClinicSettingsPage />} />
         </Route>
 
@@ -216,6 +221,7 @@ export const AppRouter: React.FC = () => {
         >
           <Route path="/doctor" element={<Navigate to="/doctor/dashboard" replace />} />
           <Route path="/doctor/dashboard" element={<DoctorDashboardPage />} />
+          <Route path="/doctor/today" element={<DoctorTodayPage />} />
           <Route path="/doctor/appointments" element={<DoctorAppointmentsPage />} />
           <Route path="/doctor/appointments/:id" element={<DoctorAppointmentDetailPage />} />
           <Route path="/doctor/patients" element={<DoctorPatientsPage />} />
