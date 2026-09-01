@@ -20,6 +20,7 @@ from app.models.patient_intake import PatientIntake, IntakeStatus
 from app.models.clinical import ClinicalRecord, ClinicalNote, ClinicalProcedure, TreatmentPlan, TreatmentPlanItem
 from app.models.clinical_document import ClinicalDocument, DocumentType
 from app.models.consent import ConsentTemplate, PatientConsent, ConsentType, ConsentStatus
+from app.models.treatment_room import TreatmentRoom
 from app.services import storage_service
 
 
@@ -252,6 +253,29 @@ def seed_rich_demo_data(db: Session) -> None:
 
         patients.append(pat)
 
+    # 7.5. Tedavi Odaları ve Koltuklar (Treatment Rooms)
+    rooms_data = [
+        ("Koltuk 1", "K-01", "POLICLINIC", "Genel muayene ve dolgu koltuğu"),
+        ("Koltuk 2", "K-02", "POLICLINIC", "Endodonti ve protez koltuğu"),
+        ("Cerrahi Oda", "C-01", "SURGERY", "Çekim ve implant ameliyathanesi"),
+        ("Röntgen Odası", "R-01", "IMAGING", "Panoramik ve periapikal röntgen"),
+    ]
+    treatment_rooms = []
+    for r_name, r_code, r_type, r_notes in rooms_data:
+        t_room = db.query(TreatmentRoom).filter(TreatmentRoom.clinic_id == clinic.id, TreatmentRoom.name == r_name).first()
+        if not t_room:
+            t_room = TreatmentRoom(
+                clinic_id=clinic.id,
+                name=r_name,
+                code=r_code,
+                room_type=r_type,
+                notes=r_notes,
+                is_active=True,
+            )
+            db.add(t_room)
+            db.flush()
+        treatment_rooms.append(t_room)
+
     db.flush()
 
     # 8. 14 Günlük Randevu Geçmişi ve Gelecek Randevular (~35 Randevu)
@@ -268,9 +292,9 @@ def seed_rich_demo_data(db: Session) -> None:
         (6, 1, 3, -2, 11, 0, AppointmentStatus.COMPLETED, "Kanal dolgusu bitirildi."),
         (7, 2, 6, -1, 14, 0, AppointmentStatus.COMPLETED, "İmplant cerrahisi başarıyla uygulandı."),
         (8, 0, 2, -1, 16, 0, AppointmentStatus.NO_SHOW, "Hasta randevuya gelmedi."),
-        (9, 0, 0, 0, 9, 0, AppointmentStatus.CONFIRMED, "Bugünkü sabah muayenesi."),
-        (10, 1, 0, 0, 10, 0, AppointmentStatus.CONFIRMED, "Endodonti değerlendirmesi."),
-        (11, 2, 6, 0, 11, 30, AppointmentStatus.CONFIRMED, "İmplant dikiş kontrolü."),
+        (9, 0, 0, 0, 9, 0, AppointmentStatus.ARRIVED, "Bugünkü sabah muayenesi - Resepsiyona geldi."),
+        (10, 1, 0, 0, 10, 0, AppointmentStatus.WAITING, "Endodonti değerlendirmesi - Bekleme salonunda."),
+        (11, 2, 6, 0, 11, 30, AppointmentStatus.IN_TREATMENT, "İmplant dikiş kontrolü - Koltuk 1'de işlemde."),
         (12, 0, 1, 0, 14, 0, AppointmentStatus.CONFIRMED, "Temizlik randevusu."),
         (13, 0, 2, 1, 10, 0, AppointmentStatus.CONFIRMED, "Yarınki dolgu randevusu."),
         (14, 1, 3, 1, 11, 0, AppointmentStatus.CONFIRMED, "Kanal pansumanı."),

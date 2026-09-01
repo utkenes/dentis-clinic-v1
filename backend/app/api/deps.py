@@ -175,3 +175,10 @@ def hasta_erisimini_dogrula(
             )
 
     return hasta
+
+
+# Alias Exports
+get_db = veritabani_oturumu_al
+require_admin = mevcut_admin_getir
+require_staff_or_admin = mevcut_personel_getir
+require_doctor = mevcut_doktor_getir

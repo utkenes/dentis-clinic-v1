@@ -47,6 +47,33 @@ def get_patient_timeline(
             timestamp=app.start_datetime,
             metadata={"appointment_id": app.id, "status": app.status.value},
         ))
+        if app.arrived_at:
+            events.append(TimelineEvent(
+                id=f"appointment-arrived-{app.id}",
+                event_type="OPERATIONAL",
+                title="Kliniğe Giriş Yapıldı (Check-In)",
+                description=f"Randevu #{app.id}",
+                timestamp=app.arrived_at,
+                metadata={"appointment_id": app.id},
+            ))
+        if app.treatment_started_at:
+            events.append(TimelineEvent(
+                id=f"appointment-treatment-started-{app.id}",
+                event_type="OPERATIONAL",
+                title="Tedavi Başladı",
+                description=f"Randevu #{app.id}",
+                timestamp=app.treatment_started_at,
+                metadata={"appointment_id": app.id},
+            ))
+        if app.completed_at:
+            events.append(TimelineEvent(
+                id=f"appointment-completed-{app.id}",
+                event_type="OPERATIONAL",
+                title="Randevu Tamamlandı",
+                description=f"Randevu #{app.id}",
+                timestamp=app.completed_at,
+                metadata={"appointment_id": app.id},
+            ))
 
     # 2. Patient Intakes
     intakes = db.query(PatientIntake).filter(
