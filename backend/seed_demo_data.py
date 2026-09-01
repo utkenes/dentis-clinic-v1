@@ -21,7 +21,25 @@ from app.models.clinical import ClinicalRecord, ClinicalNote, ClinicalProcedure,
 from app.models.clinical_document import ClinicalDocument, DocumentType
 from app.models.consent import ConsentTemplate, PatientConsent, ConsentType, ConsentStatus
 from app.models.treatment_room import TreatmentRoom
+from app.models.inventory import (
+    InventoryItem,
+    InventoryLot,
+    StockMovement,
+    ProcedureMaterialUsage,
+    InventoryCategory,
+    InventoryUnit,
+    StockMovementType,
+)
+from app.models.sterilization import (
+    InstrumentSet,
+    InstrumentSetUsage,
+    SterilizationCycle,
+    SterilizationCycleItem,
+    InstrumentSetStatus,
+    SterilizationCycleStatus,
+)
 from app.services import storage_service
+
 
 
 DEMO_PASSWORD_DOC = "DoctorPass123!"
@@ -751,5 +769,225 @@ def seed_rich_demo_data(db: Session) -> None:
             )
         )
 
+    # 20. Phase 16 Data: Envanter & Sterilizasyon (Inventory & Sterilization)
+    ex_item = db.query(InventoryItem).filter(InventoryItem.clinic_id == clinic.id).first()
+    if not ex_item:
+        today_d = date.today()
+
+        # A) 20 Realistic Inventory Items
+        items_data = [
+            {"name": "Ultracain DS Forte Anestezi 1/100.000", "sku": "ANEST-01", "category": InventoryCategory.ANESTHETIC, "unit": InventoryUnit.CARTRIDGE, "min": 50.0, "stock": 120.0, "lot": True, "exp": True},
+            {"name": "Jetocain Ampul 2ml", "sku": "ANEST-02", "category": InventoryCategory.ANESTHETIC, "unit": InventoryUnit.CARTRIDGE, "min": 30.0, "stock": 5.0, "lot": True, "exp": True}, # Low stock
+            {"name": "Filtek Z250 Kompozit A2 Şırınga 4g", "sku": "COMP-A2", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 10.0, "stock": 18.0, "lot": True, "exp": True},
+            {"name": "Filtek Z250 Kompozit A3 Şırınga 4g", "sku": "COMP-A3", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 10.0, "stock": 4.0, "lot": True, "exp": True}, # Low stock
+            {"name": "Gradia Direct Posterior A2", "sku": "COMP-A2P", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 5.0, "stock": 0.0, "lot": True, "exp": True}, # Out of stock
+            {"name": "Single Bond Universal Adhezif 5ml", "sku": "BOND-01", "category": InventoryCategory.BONDING, "unit": InventoryUnit.BOTTLE, "min": 3.0, "stock": 6.0, "lot": True, "exp": True},
+            {"name": "Kavitan Pro Cam İyonomer Yapıştırma Simanı", "sku": "CEM-01", "category": InventoryCategory.CEMENT, "unit": InventoryUnit.BOX, "min": 2.0, "stock": 5.0, "lot": True, "exp": True},
+            {"name": "RelyX U200 Otomix Rezin Siman A2 8.5g", "sku": "CEM-02", "category": InventoryCategory.CEMENT, "unit": InventoryUnit.SYRINGE, "min": 2.0, "stock": 3.0, "lot": True, "exp": True},
+            {"name": "Implance 4.2x11.5mm Düz Abutment", "sku": "IMP-4211", "category": InventoryCategory.IMPLANT_COMPONENT, "unit": InventoryUnit.PIECE, "min": 5.0, "stock": 12.0, "lot": True, "exp": False},
+            {"name": "Implance İyileşme Başlığı (Healing Abutment) 4.2x4mm", "sku": "IMP-HEAL42", "category": InventoryCategory.IMPLANT_COMPONENT, "unit": InventoryUnit.PIECE, "min": 5.0, "stock": 10.0, "lot": True, "exp": False},
+            {"name": "K-File Endo Eğesi #25 25mm", "sku": "ENDO-K25", "category": InventoryCategory.ENDODONTIC, "unit": InventoryUnit.PACK, "min": 8.0, "stock": 15.0, "lot": False, "exp": False},
+            {"name": "Gutta Percha Konu #25 0.04 Taper", "sku": "ENDO-GP25", "category": InventoryCategory.ENDODONTIC, "unit": InventoryUnit.BOX, "min": 5.0, "stock": 10.0, "lot": True, "exp": True},
+            {"name": "Hasta Önlüğü Mavi (500'lük)", "sku": "DISP-BIB", "category": InventoryCategory.DISPOSABLE, "unit": InventoryUnit.PACK, "min": 2.0, "stock": 4.0, "lot": False, "exp": False},
+            {"name": "Tek Kullanımlık Plastik Bardak (1000'lik)", "sku": "DISP-CUP", "category": InventoryCategory.DISPOSABLE, "unit": InventoryUnit.PACK, "min": 1.0, "stock": 3.0, "lot": False, "exp": False},
+            {"name": "Nitril Muayene Eldiveni M Beden (100'lük)", "sku": "PPE-GLV-M", "category": InventoryCategory.PPE, "unit": InventoryUnit.BOX, "min": 10.0, "stock": 25.0, "lot": True, "exp": True},
+            {"name": "FFP2 Tıbbi Maske (50'lik)", "sku": "PPE-MSK", "category": InventoryCategory.PPE, "unit": InventoryUnit.BOX, "min": 5.0, "stock": 12.0, "lot": False, "exp": False},
+            {"name": "Zhermack Alginat Ölçü Maddesi 453g", "sku": "IMP-ALG", "category": InventoryCategory.IMPRESSION_MATERIAL, "unit": InventoryUnit.PACK, "min": 4.0, "stock": 8.0, "lot": True, "exp": True},
+            {"name": "Detertraj Profilaksi Pastası Nane Aromalı 250g", "sku": "PROPHY-PST", "category": InventoryCategory.PROPHY, "unit": InventoryUnit.BOTTLE, "min": 2.0, "stock": 4.0, "lot": True, "exp": True},
+            {"name": "Cerrahi İpek Sütür 3-0 75cm (36'lık)", "sku": "SURG-SUT30", "category": InventoryCategory.SURGICAL, "unit": InventoryUnit.BOX, "min": 3.0, "stock": 7.0, "lot": True, "exp": True},
+            {"name": "Steril Gazlı Bez 7.5x7.5cm (100'lük)", "sku": "SURG-GAZ", "category": InventoryCategory.SURGICAL, "unit": InventoryUnit.PACK, "min": 5.0, "stock": 15.0, "lot": True, "exp": True},
+        ]
+
+        created_items = {}
+        for d in items_data:
+            item = InventoryItem(
+                clinic_id=clinic.id,
+                name=d["name"],
+                sku=d["sku"],
+                category=d["category"],
+                unit=d["unit"],
+                minimum_stock_level=d["min"],
+                current_stock=d["stock"],
+                tracks_lot=d["lot"],
+                tracks_expiration=d["exp"],
+                is_active=True,
+            )
+            db.add(item)
+            db.flush()
+            created_items[d["sku"]] = item
+
+        # B) Inventory Lots
+        # Expired Lot
+        ultracain = created_items["ANEST-01"]
+
+        lot_exp = InventoryLot(
+            clinic_id=clinic.id,
+            inventory_item_id=ultracain.id,
+            lot_number="LOT-2024-EXP",
+            expiration_date=today_d - timedelta(days=15),
+            received_at=datetime.now() - timedelta(days=400),
+            current_stock=20.0,
+            is_active=True,
+            notes="Süresi dolmuş anestezi lotu (İmha bekleniyor)",
+        )
+        db.add(lot_exp)
+
+        # Expiring Soon Lots (Within 30 Days)
+        lot_soon1 = InventoryLot(
+            clinic_id=clinic.id,
+            inventory_item_id=ultracain.id,
+            lot_number="LOT-2026-SOON1",
+            expiration_date=today_d + timedelta(days=12),
+            received_at=datetime.now() - timedelta(days=180),
+            current_stock=50.0,
+            is_active=True,
+        )
+        db.add(lot_soon1)
+
+        lot_normal1 = InventoryLot(
+            clinic_id=clinic.id,
+            inventory_item_id=ultracain.id,
+            lot_number="LOT-2026-NORM1",
+            expiration_date=today_d + timedelta(days=365),
+            received_at=datetime.now() - timedelta(days=30),
+            current_stock=50.0,
+            is_active=True,
+        )
+        db.add(lot_normal1)
+
+        filtek_a2 = created_items["COMP-A2"]
+        lot_comp_a2 = InventoryLot(
+            clinic_id=clinic.id,
+            inventory_item_id=filtek_a2.id,
+            lot_number="LOT-C22-A2",
+            expiration_date=today_d + timedelta(days=180),
+            received_at=datetime.now() - timedelta(days=60),
+            current_stock=18.0,
+            is_active=True,
+        )
+        db.add(lot_comp_a2)
+        db.flush()
+
+        # C) Stock Movements
+        sm1 = StockMovement(
+            clinic_id=clinic.id,
+            inventory_item_id=ultracain.id,
+            lot_id=lot_normal1.id,
+            movement_type=StockMovementType.STOCK_IN,
+            quantity=50.0,
+            reason="Tedarikçi Girişi (İrsaliye #10492)",
+            created_by_user_id=staff1_user.id,
+        )
+        db.add(sm1)
+
+        sm2 = StockMovement(
+            clinic_id=clinic.id,
+            inventory_item_id=filtek_a2.id,
+            lot_id=lot_comp_a2.id,
+            movement_type=StockMovementType.USAGE,
+            quantity=2.0,
+            reason="Dolgu işlemi hasta kullanımı",
+            appointment_id=created_appointments[0].id if created_appointments else None,
+            created_by_user_id=doc1.user_id,
+        )
+        db.add(sm2)
+        db.flush()
+
+        # D) Procedure Material Usage
+        if created_appointments:
+            pmu = ProcedureMaterialUsage(
+                clinic_id=clinic.id,
+                patient_id=patients[0].id,
+                appointment_id=created_appointments[0].id,
+                inventory_item_id=filtek_a2.id,
+                lot_id=lot_comp_a2.id,
+                quantity=2.0,
+                recorded_by_user_id=doc1.user_id,
+            )
+            db.add(pmu)
+
+        # E) Instrument Sets (8 Realistic Sets across states)
+        set_data = [
+            {"name": "Muayene Seti 01", "code": "MUAYENE-01", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
+            {"name": "Muayene Seti 02", "code": "MUAYENE-02", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
+            {"name": "Cerrahi İmplant Seti 01", "code": "SURG-01", "type": "Cerrahi", "status": InstrumentSetStatus.IN_USE},
+            {"name": "Endodonti Kök Kanal Seti 01", "code": "ENDO-SET01", "type": "Endodonti", "status": InstrumentSetStatus.USED_DIRTY},
+            {"name": "Periodontoloji Detertraj Seti 01", "code": "PERIO-01", "type": "Periodontoloji", "status": InstrumentSetStatus.AWAITING_STERILIZATION},
+            {"name": "Cerrahi İmplant Seti 02", "code": "SURG-02", "type": "Cerrahi", "status": InstrumentSetStatus.STERILIZING},
+            {"name": "Restoratif Dolgu Seti 01", "code": "REST-01", "type": "Restoratif", "status": InstrumentSetStatus.STERILE_READY},
+            {"name": "Muayene Seti 03 (Hasarlı)", "code": "MUAYENE-03", "type": "Muayene", "status": InstrumentSetStatus.OUT_OF_SERVICE},
+        ]
+
+        created_sets = {}
+        for s in set_data:
+            iset = InstrumentSet(
+                clinic_id=clinic.id,
+                name=s["name"],
+                code=s["code"],
+                set_type=s["type"],
+                status=s["status"],
+                is_active=True,
+            )
+            db.add(iset)
+            db.flush()
+            created_sets[s["code"]] = iset
+
+        # F) Sterilization Cycles (Completed & Failed)
+        cycle_comp = SterilizationCycle(
+            clinic_id=clinic.id,
+            cycle_code="CYC-2026-089",
+            device_name="Autoclave Tuttnauer 3870E",
+            started_at=datetime.now() - timedelta(hours=5),
+            completed_at=datetime.now() - timedelta(hours=4),
+            status=SterilizationCycleStatus.COMPLETED,
+            created_by_user_id=staff1_user.id,
+            verified_by_user_id=staff1_user.id,
+            notes="134°C B Sınıfı Sterilizasyon Döngüsü Başarıyla Tamamlandı.",
+        )
+        db.add(cycle_comp)
+        db.flush()
+
+        ci1 = SterilizationCycleItem(
+            clinic_id=clinic.id,
+            sterilization_cycle_id=cycle_comp.id,
+            instrument_set_id=created_sets["MUAYENE-01"].id,
+        )
+        db.add(ci1)
+
+        cycle_fail = SterilizationCycle(
+            clinic_id=clinic.id,
+            cycle_code="CYC-2026-088",
+            device_name="Autoclave Tuttnauer 3870E",
+            started_at=datetime.now() - timedelta(days=1, hours=3),
+            completed_at=datetime.now() - timedelta(days=1, hours=2),
+            status=SterilizationCycleStatus.FAILED,
+            created_by_user_id=staff1_user.id,
+            verified_by_user_id=staff1_user.id,
+            notes="Basınç Düşüşü Nedeniyle Döngü Hata Verdi. Setler tekrar yıkamaya alındı.",
+        )
+        db.add(cycle_fail)
+        db.flush()
+
+        ci2 = SterilizationCycleItem(
+            clinic_id=clinic.id,
+            sterilization_cycle_id=cycle_fail.id,
+            instrument_set_id=created_sets["PERIO-01"].id,
+        )
+        db.add(ci2)
+
+        # G) Patient-linked Instrument Set Usage
+        if created_appointments:
+            isu = InstrumentSetUsage(
+                clinic_id=clinic.id,
+                instrument_set_id=created_sets["SURG-01"].id,
+                patient_id=patients[0].id,
+                appointment_id=created_appointments[0].id,
+                used_by_doctor_id=doc1.id,
+                started_at=datetime.now() - timedelta(minutes=30),
+                created_by_user_id=doc1.user_id,
+            )
+            db.add(isu)
+
     db.commit()
     print("--- Zengin Demo Veri Yüklemesi Tamamlandı! ---")
+
