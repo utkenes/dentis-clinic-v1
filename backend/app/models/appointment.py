@@ -24,6 +24,15 @@ class AppointmentStatus(str, enum.Enum):
     CANCELLED = "CANCELLED"
 
 
+class CancellationReason(str, enum.Enum):
+    PATIENT_REQUEST = "PATIENT_REQUEST"
+    DOCTOR_UNAVAILABLE = "DOCTOR_UNAVAILABLE"
+    CLINIC_REQUEST = "CLINIC_REQUEST"
+    PAYMENT_ISSUE = "PAYMENT_ISSUE"
+    DUPLICATE = "DUPLICATE"
+    OTHER = "OTHER"
+
+
 class Appointment(Base):
     __tablename__ = "appointments"
 
@@ -52,11 +61,23 @@ class Appointment(Base):
     cancelled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     cancellation_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     cancelled_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    cancelled_by_role: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+
+    # Reschedule Metadata
+    rescheduled_from_appointment_id: Mapped[Optional[int]] = mapped_column(ForeignKey("appointments.id", ondelete="SET NULL"), nullable=True)
+    reschedule_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    rescheduled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    rescheduled_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    # Admin Override Metadata
+    is_admin_override: Mapped[bool] = mapped_column(default=False, nullable=False)
+    override_reason: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
 
     # No-Show Metadata
     no_show_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     no_show_note: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     marked_no_show_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

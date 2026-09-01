@@ -405,15 +405,263 @@ def mark_no_show(
     return appointment
 
 
+def check_appointment_conflicts(
+    db: Session,
+    clinic_id: int,
+    doctor_id: int,
+    patient_id: int,
+    start_datetime: datetime,
+    end_datetime: datetime,
+    exclude_appointment_id: Optional[int] = None,
+    is_admin_override: bool = False,
+    override_reason: Optional[str] = None,
+    actor_user: Optional[User] = None,
+):
+    """
+    Scope-Locked Conflict Validation Strategy:
+    Acquires row-level locks on Doctor and Patient rows to guarantee database transaction serialization
+    for concurrent appointment requests.
+    """
+    from app.models.schedule import DoctorSchedule, DoctorTimeOff
+
+    start_dt = ensure_utc(start_datetime)
+    end_dt = ensure_utc(end_datetime)
+
+    # 1. Acquire row-level locks on Doctor and Patient rows to serialize concurrent bookings
+    doctor = (
+        db.query(Doctor)
+        .filter(Doctor.id == doctor_id, Doctor.clinic_id == clinic_id)
+        .with_for_update()
+        .first()
+    )
+    if not doctor:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="DOCTOR_UNAVAILABLE: Doktor bulunamadı."
+        )
+    if not doctor.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="DOCTOR_UNAVAILABLE: Doktor pasif durumdadır."
+        )
+
+    patient = (
+        db.query(Patient)
+        .filter(Patient.id == patient_id, Patient.clinic_id == clinic_id)
+        .with_for_update()
+        .first()
+    )
+    if not patient:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="PATIENT_NOT_FOUND: Hasta bulunamadı."
+        )
+
+    # If Admin Override requested, validate reason and allow bypass
+    if is_admin_override:
+        if not override_reason or not override_reason.strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="ADMIN_OVERRIDE_REASON_REQUIRED: Admin override için açık gerekçe belirtilmelidir."
+            )
+        if actor_user:
+            audit_service.log_audit(
+                db=db,
+                clinic_id=clinic_id,
+                actor_user=actor_user,
+                action="ADMIN_OVERRIDE_SCHEDULING",
+                entity_type="appointment",
+                entity_id=exclude_appointment_id or 0,
+                new_values={"override_reason": override_reason, "doctor_id": doctor_id, "start": start_dt.isoformat()}
+            )
+        return
+
+    # 2. Check Doctor Schedule (Working Hours)
+    # Day of week: 0 = Monday, 6 = Sunday
+    day_of_week = start_dt.weekday()
+    schedule = (
+        db.query(DoctorSchedule)
+        .filter(
+            DoctorSchedule.clinic_id == clinic_id,
+            DoctorSchedule.doctor_id == doctor_id,
+            DoctorSchedule.day_of_week == day_of_week,
+            DoctorSchedule.is_active == True,
+        )
+        .first()
+    )
+    if schedule:
+        # Compare time component
+        start_time_str = schedule.start_time
+        end_time_str = schedule.end_time
+        app_time_str = start_dt.strftime("%H:%M:%S")
+        if app_time_str < start_time_str or app_time_str >= end_time_str:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="OUTSIDE_WORKING_HOURS: Randevu saati doktorun çalışma saatleri dışındadır."
+            )
+
+    # 3. Check Doctor Time-Off
+    time_off = (
+        db.query(DoctorTimeOff)
+        .filter(
+            DoctorTimeOff.clinic_id == clinic_id,
+            DoctorTimeOff.doctor_id == doctor_id,
+            DoctorTimeOff.start_datetime < end_dt,
+            DoctorTimeOff.end_datetime > start_dt,
+        )
+        .first()
+    )
+    if time_off:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"DOCTOR_UNAVAILABLE: Doktor bu zaman aralığında izinlidir ({time_off.reason or 'İzinli'})."
+        )
+
+    # 4. Check Active Doctor Overlap (Excluding CANCELLED and NO_SHOW)
+    active_statuses = [
+        AppointmentStatus.PENDING,
+        AppointmentStatus.CONFIRMED,
+        AppointmentStatus.ARRIVED,
+        AppointmentStatus.WAITING,
+        AppointmentStatus.IN_TREATMENT,
+        AppointmentStatus.COMPLETED,
+    ]
+    doc_query = db.query(Appointment).filter(
+        Appointment.clinic_id == clinic_id,
+        Appointment.doctor_id == doctor_id,
+        Appointment.status.in_(active_statuses),
+        Appointment.start_datetime < end_dt,
+        Appointment.end_datetime > start_dt,
+    )
+    if exclude_appointment_id:
+        doc_query = doc_query.filter(Appointment.id != exclude_appointment_id)
+
+    doc_conflict = doc_query.first()
+    if doc_conflict:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"APPOINTMENT_CONFLICT: Doktorun bu saat aralığında çakışan randevusu bulunmaktadır (Randevu #{doc_conflict.id})."
+        )
+
+    # 5. Check Active Patient Overlap
+    pat_query = db.query(Appointment).filter(
+        Appointment.clinic_id == clinic_id,
+        Appointment.patient_id == patient_id,
+        Appointment.status.in_(active_statuses),
+        Appointment.start_datetime < end_dt,
+        Appointment.end_datetime > start_dt,
+    )
+    if exclude_appointment_id:
+        pat_query = pat_query.filter(Appointment.id != exclude_appointment_id)
+
+    pat_conflict = pat_query.first()
+    if pat_conflict:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"APPOINTMENT_CONFLICT: Hastanın bu saat aralığında başka aktif randevusu bulunmaktadır (Randevu #{pat_conflict.id})."
+        )
+
+
+def reschedule_appointment(
+    db: Session,
+    clinic_id: int,
+    appointment_id: int,
+    new_start_datetime: datetime,
+    new_end_datetime: Optional[datetime],
+    reschedule_reason: str,
+    current_user: User,
+    is_admin_override: bool = False,
+    override_reason: Optional[str] = None,
+) -> Appointment:
+    """
+    Reschedule Appointment Workflow.
+    Updates start/end time, records reschedule reason, actor, and logs APPOINTMENT_RESCHEDULED.
+    """
+    appointment = (
+        db.query(Appointment)
+        .filter(Appointment.id == appointment_id, Appointment.clinic_id == clinic_id)
+        .with_for_update()
+        .first()
+    )
+    if not appointment:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Randevu bulunamadı.")
+
+    if appointment.status in [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Tamamlanmış veya iptal edilmiş randevu yeniden planlanamaz. Mevcut statü: {appointment.status.value}"
+        )
+
+    start_dt = ensure_utc(new_start_datetime)
+    if new_end_datetime:
+        end_dt = ensure_utc(new_end_datetime)
+    else:
+        # Calculate duration from service
+        from app.models.service import Service
+        service = db.query(Service).filter(Service.id == appointment.service_id).first()
+        duration_min = service.duration_minutes if service else 30
+        end_dt = start_dt + timedelta(minutes=duration_min)
+
+    # Check conflicts for new time range
+    check_appointment_conflicts(
+        db=db,
+        clinic_id=clinic_id,
+        doctor_id=appointment.doctor_id,
+        patient_id=appointment.patient_id,
+        start_datetime=start_dt,
+        end_datetime=end_dt,
+        exclude_appointment_id=appointment.id,
+        is_admin_override=is_admin_override,
+        override_reason=override_reason,
+        actor_user=current_user,
+    )
+
+    old_start = appointment.start_datetime.isoformat()
+    old_end = appointment.end_datetime.isoformat()
+
+    now_utc = datetime.now(timezone.utc)
+    appointment.rescheduled_from_appointment_id = appointment.id
+    appointment.start_datetime = start_dt
+    appointment.end_datetime = end_dt
+    appointment.reschedule_reason = reschedule_reason.strip()
+    appointment.rescheduled_at = now_utc
+    appointment.rescheduled_by_user_id = current_user.id
+    if is_admin_override:
+        appointment.is_admin_override = True
+        appointment.override_reason = override_reason
+
+    audit_service.log_audit(
+        db=db,
+        clinic_id=clinic_id,
+        actor_user=current_user,
+        action="APPOINTMENT_RESCHEDULED",
+        entity_type="appointment",
+        entity_id=appointment.id,
+        old_values={"start_datetime": old_start, "end_datetime": old_end},
+        new_values={
+            "start_datetime": start_dt.isoformat(),
+            "end_datetime": end_dt.isoformat(),
+            "reschedule_reason": reschedule_reason,
+            "rescheduled_at": now_utc.isoformat(),
+        },
+    )
+
+    db.commit()
+    db.refresh(appointment)
+    return appointment
+
+
 def cancel_appointment_op(
     db: Session,
     clinic_id: int,
     appointment_id: int,
     current_user: User,
-    cancellation_reason: Optional[str] = None
+    cancellation_reason: Optional[str] = None,
+    cancellation_note: Optional[str] = None,
 ) -> Appointment:
     """
     Cancel Appointment: PENDING, CONFIRMED, ARRIVED, WAITING -> CANCELLED.
+    Records cancellation reason, note, timestamp, and actor role.
     """
     appointment = db.query(Appointment).filter(
         Appointment.id == appointment_id,
@@ -433,8 +681,11 @@ def cancel_appointment_op(
     appointment.status = AppointmentStatus.CANCELLED
     appointment.cancelled_at = now_utc
     appointment.cancelled_by_user_id = current_user.id
+    appointment.cancelled_by_role = current_user.role.value
     if cancellation_reason:
         appointment.cancellation_reason = cancellation_reason.strip()
+    if cancellation_note:
+        appointment.arrival_note = cancellation_note.strip()
 
     audit_service.log_audit(
         db=db,
@@ -443,12 +694,18 @@ def cancel_appointment_op(
         action="APPOINTMENT_CANCELLED",
         entity_type="appointment",
         entity_id=appointment.id,
-        new_values={"cancelled_at": now_utc.isoformat(), "reason": cancellation_reason}
+        new_values={
+            "cancelled_at": now_utc.isoformat(),
+            "cancellation_reason": cancellation_reason,
+            "cancellation_note": cancellation_note,
+            "cancelled_by_role": current_user.role.value,
+        }
     )
 
     db.commit()
     db.refresh(appointment)
     return appointment
+
 
 
 def to_operational_response(app: Appointment, now_utc: datetime) -> OperationalAppointmentResponse:
