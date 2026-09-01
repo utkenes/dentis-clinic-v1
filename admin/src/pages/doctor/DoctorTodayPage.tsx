@@ -9,10 +9,15 @@ import {
   RefreshCw,
   FolderOpen,
   Armchair,
+  Package,
+  Layers,
 } from 'lucide-react';
 import { phase15Api } from '../../lib/api/phase15Api';
 import { DoctorTodayResponse } from '../../types/phase15';
 import { Badge } from '../../components/ui/Badge';
+import { DoctorMaterialUsageModal } from '../../components/doctor/DoctorMaterialUsageModal';
+import { DoctorInstrumentSetModal } from '../../components/doctor/DoctorInstrumentSetModal';
+
 
 export const DoctorTodayPage: React.FC = () => {
   const navigate = useNavigate();
@@ -20,6 +25,11 @@ export const DoctorTodayPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
+
+  // Phase 16 Modals
+  const [selectedMatApp, setSelectedMatApp] = useState<{ appointmentId: number; patientId: number } | null>(null);
+  const [selectedSetApp, setSelectedSetApp] = useState<{ appointmentId: number; patientId: number } | null>(null);
+
 
   const fetchDoctorToday = async () => {
     setError(null);
@@ -192,22 +202,35 @@ export const DoctorTodayPage: React.FC = () => {
                   <Badge variant="info">İşlemde</Badge>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-purple-200">
+                <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-purple-200">
+                  <button
+                    onClick={() => setSelectedMatApp({ appointmentId: app.id, patientId: app.patient_id })}
+                    className="px-2.5 py-1.5 bg-sky-600 text-white rounded-lg text-xs font-semibold hover:bg-sky-700 flex items-center gap-1"
+                  >
+                    <Package className="w-3.5 h-3.5" /> Malzemeler
+                  </button>
+                  <button
+                    onClick={() => setSelectedSetApp({ appointmentId: app.id, patientId: app.patient_id })}
+                    className="px-2.5 py-1.5 bg-purple-700 text-white rounded-lg text-xs font-semibold hover:bg-purple-800 flex items-center gap-1"
+                  >
+                    <Layers className="w-3.5 h-3.5" /> Steril Set
+                  </button>
                   <button
                     onClick={() => handleOpenWorkspace(app.patient_id)}
-                    className="px-3 py-1.5 bg-purple-700 text-white rounded-lg text-xs font-semibold hover:bg-purple-800 flex items-center gap-1"
+                    className="px-2.5 py-1.5 bg-gray-100 text-gray-700 rounded-lg text-xs font-semibold hover:bg-gray-200 flex items-center gap-1 ml-auto"
                   >
-                    <FolderOpen className="w-3.5 h-3.5" /> Çalışma Alanı
+                    <FolderOpen className="w-3.5 h-3.5" /> Detay
                   </button>
                   <button
                     onClick={() => handleCompleteTreatment(app.id)}
                     disabled={actionLoadingId === app.id}
-                    className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-semibold hover:bg-green-700 flex items-center gap-1 ml-auto"
+                    className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-semibold hover:bg-green-700 flex items-center gap-1"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" /> Tamamla
                   </button>
                 </div>
               </div>
+
             ))}
 
             {todayData?.in_treatment_patients.length === 0 && (
@@ -299,6 +322,28 @@ export const DoctorTodayPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Phase 16 Modals */}
+      {selectedMatApp && (
+        <DoctorMaterialUsageModal
+          isOpen={!!selectedMatApp}
+          appointmentId={selectedMatApp.appointmentId}
+          patientId={selectedMatApp.patientId}
+          onClose={() => setSelectedMatApp(null)}
+          onSuccess={() => fetchDoctorToday()}
+        />
+      )}
+
+      {selectedSetApp && (
+        <DoctorInstrumentSetModal
+          isOpen={!!selectedSetApp}
+          appointmentId={selectedSetApp.appointmentId}
+          patientId={selectedSetApp.patientId}
+          onClose={() => setSelectedSetApp(null)}
+          onSuccess={() => fetchDoctorToday()}
+        />
+      )}
     </div>
   );
 };
+

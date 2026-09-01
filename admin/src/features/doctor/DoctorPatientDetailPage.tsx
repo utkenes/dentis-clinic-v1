@@ -24,21 +24,24 @@ import { DoctorPatientPrescriptionsTab } from './workspaceTabs/DoctorPatientPres
 import { DoctorPatientInstructionsTab } from './workspaceTabs/DoctorPatientInstructionsTab';
 import { DoctorPatientLabJobsTab } from './workspaceTabs/DoctorPatientLabJobsTab';
 import { DoctorPatientRecallsTasksTab } from './workspaceTabs/DoctorPatientRecallsTasksTab';
+import { DoctorPatientMaterialsTab } from './workspaceTabs/DoctorPatientMaterialsTab';
 
 type ActiveTab =
   | 'overview'
   | 'appointments'
+  | 'prescriptions'
+  | 'instructions'
+  | 'materials'
+  | 'lab_jobs'
+  | 'recalls_tasks'
   | 'clinical_history'
   | 'treatment_plans'
   | 'documents'
   | 'x_rays'
   | 'intake'
   | 'consents'
-  | 'timeline'
-  | 'prescriptions'
-  | 'instructions'
-  | 'lab_jobs'
-  | 'recalls_tasks';
+  | 'timeline';
+
 
 export const DoctorPatientDetailPage: React.FC = () => {
   const { patientId } = useParams<{ patientId: string }>();
@@ -142,6 +145,7 @@ export const DoctorPatientDetailPage: React.FC = () => {
     { id: 'appointments', label: 'Randevular' },
     { id: 'prescriptions', label: 'Reçeteler' },
     { id: 'instructions', label: 'Bakım Talimatları' },
+    { id: 'materials', label: 'Malzeme & Aletler' },
     { id: 'lab_jobs', label: 'Lab İşleri' },
     { id: 'recalls_tasks', label: 'Hatırlatma & Görevler' },
     { id: 'clinical_history', label: 'Klinik Geçmiş' },
@@ -152,6 +156,7 @@ export const DoctorPatientDetailPage: React.FC = () => {
     { id: 'consents', label: 'Onam Formları' },
     { id: 'timeline', label: 'Zaman Çizelgesi' },
   ];
+
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -505,9 +510,14 @@ export const DoctorPatientDetailPage: React.FC = () => {
                 <DoctorPatientInstructionsTab patientId={idNum} />
               )}
 
+              {activeTab === 'materials' && (
+                <DoctorPatientMaterialsTab patientId={idNum} />
+              )}
+
               {activeTab === 'lab_jobs' && (
                 <DoctorPatientLabJobsTab patientId={idNum} />
               )}
+
 
               {activeTab === 'recalls_tasks' && (
                 <DoctorPatientRecallsTasksTab patientId={idNum} />
