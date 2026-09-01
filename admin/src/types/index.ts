@@ -554,5 +554,7 @@ export interface StaffUpdateInput {
 
 export * from './clinical';
 export * from './phase14';
+export * from './inventory';
+
 
 
