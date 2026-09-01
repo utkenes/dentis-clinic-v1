@@ -152,6 +152,16 @@ export interface ClinicalProcedureCreate {
   performed_at?: string | null;
 }
 
+export interface ClinicalNoteAmendment {
+  id: number;
+  clinic_id: number;
+  clinical_note_id: number;
+  content: string;
+  reason: string;
+  created_by_user_id: number;
+  created_at: string;
+}
+
 export interface ClinicalNote {
   id: number;
   clinic_id: number;
@@ -160,8 +170,12 @@ export interface ClinicalNote {
   author_user_id: number;
   note_type: ClinicalNoteType;
   content: string;
+  is_finalized?: boolean;
+  finalized_at?: string | null;
+  finalized_by_user_id?: number | null;
   created_at: string;
   updated_at: string;
+  amendments?: ClinicalNoteAmendment[];
 }
 
 export interface ClinicalNoteCreate {
@@ -173,6 +187,7 @@ export interface ClinicalNoteUpdate {
   note_type?: ClinicalNoteType;
   content?: string;
 }
+
 
 export interface ClinicalHistoryItem {
   id: string;

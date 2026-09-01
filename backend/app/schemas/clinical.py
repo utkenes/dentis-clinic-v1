@@ -223,6 +223,23 @@ class ClinicalProcedureResponse(BaseModel):
     created_at: datetime
 
 
+class ClinicalNoteAmendmentCreate(BaseModel):
+    content: str = Field(..., min_length=1)
+    reason: str = Field(..., min_length=1)
+
+
+class ClinicalNoteAmendmentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    clinic_id: int
+    clinical_note_id: int
+    content: str
+    reason: str
+    created_by_user_id: int
+    created_at: datetime
+
+
 class ClinicalNoteCreate(BaseModel):
     note_type: ClinicalNoteType = ClinicalNoteType.GENERAL
     content: str = Field(..., min_length=1)
@@ -243,8 +260,13 @@ class ClinicalNoteResponse(BaseModel):
     author_user_id: int
     note_type: str
     content: str
+    is_finalized: bool = False
+    finalized_at: Optional[datetime] = None
+    finalized_by_user_id: Optional[int] = None
     created_at: datetime
     updated_at: datetime
+
+    amendments: List[ClinicalNoteAmendmentResponse] = []
 
 
 class ClinicalHistoryItem(BaseModel):
@@ -260,3 +282,4 @@ class ClinicalHistoryItem(BaseModel):
 
 class ClinicalHistoryResponse(BaseModel):
     items: List[ClinicalHistoryItem]
+

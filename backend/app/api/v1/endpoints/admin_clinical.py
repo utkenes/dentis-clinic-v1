@@ -21,9 +21,11 @@ from app.schemas.clinical import (
     ClinicalNoteCreate,
     ClinicalNoteUpdate,
     ClinicalNoteResponse,
+    ClinicalNoteAmendmentCreate,
+    ClinicalNoteAmendmentResponse,
     ClinicalHistoryResponse,
 )
-from app.services import clinical_service
+from app.services import clinical_service, clinical_note_service
 
 router = APIRouter()
 
@@ -222,7 +224,68 @@ def klinik_not_guncelle(
     mevcut_personel: User = Depends(mevcut_personel_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
-    return clinical_service.update_clinical_note(db, mevcud_clinic_id(mevcut_personel), patient_id, note_id, note_in, mevcut_personel)
+    return clinical_note_service.update_clinical_note(
+        db=db,
+        clinic_id=mevcud_clinic_id(mevcut_personel),
+        note_id=note_id,
+        author_user=mevcut_personel,
+        note_type=note_in.note_type.value if note_in.note_type else None,
+        content=note_in.content,
+    )
+
+
+@router.post("/{patient_id}/clinical-notes/{note_id}/finalize", response_model=ClinicalNoteResponse)
+def klinik_not_kesinlestir(
+    patient_id: int,
+    note_id: int,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_getir),
+) -> Any:
+    hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
+    return clinical_note_service.finalize_clinical_note(
+        db=db,
+        clinic_id=mevcud_clinic_id(mevcut_personel),
+        note_id=note_id,
+        actor_user=mevcut_personel,
+    )
+
+
+@router.post("/{patient_id}/clinical-notes/{note_id}/amendments", response_model=ClinicalNoteAmendmentResponse, status_code=status.HTTP_201_CREATED)
+def klinik_not_zeyilname_ekle(
+    patient_id: int,
+    note_id: int,
+    amendment_in: ClinicalNoteAmendmentCreate,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_getir),
+) -> Any:
+    hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
+    return clinical_note_service.create_clinical_note_amendment(
+        db=db,
+        clinic_id=mevcud_clinic_id(mevcut_personel),
+        note_id=note_id,
+        actor_user=mevcut_personel,
+        content=amendment_in.content,
+        reason=amendment_in.reason,
+    )
+
+
+# --- CLINICAL HISTORY ---
+
+@router.get("/{patient_id}/clinical-history", response_model=ClinicalHistoryResponse)
+def klinik_gecmisi_getir(
+    patient_id: int,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_getir),
+) -> Any:
+    hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
+    return clinical_service.get_clinical_history(db, mevcud_clinic_id(mevcut_personel), patient_id)
+
+
+def mevcud_clinic_id(user: User) -> int:
+    if user.clinic_id is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kullanıcı bir kliniğe atanmamış.")
+    return user.clinic_id
+
 
 
 # --- CLINICAL HISTORY ---

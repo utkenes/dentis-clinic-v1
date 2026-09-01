@@ -153,9 +153,35 @@ class ClinicalNote(Base):
     author_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     note_type: Mapped[str] = mapped_column(String(50), server_default="GENERAL", nullable=False, index=True)
     content: Mapped[str] = mapped_column(Text, nullable=False)
+    is_finalized: Mapped[bool] = mapped_column(default=False, nullable=False, index=True)
+    finalized_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    finalized_by_user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
     # Relationships
     clinical_record: Mapped["ClinicalRecord"] = relationship("ClinicalRecord", back_populates="clinical_notes")
-    author_user: Mapped["User"] = relationship("User")
+    author_user: Mapped["User"] = relationship("User", foreign_keys=[author_user_id])
+    finalized_by_user: Mapped[Optional["User"]] = relationship("User", foreign_keys=[finalized_by_user_id])
+    amendments: Mapped[List["ClinicalNoteAmendment"]] = relationship("ClinicalNoteAmendment", back_populates="clinical_note", cascade="all, delete-orphan")
+
+
+class ClinicalNoteAmendment(Base):
+    """
+    Append-only amendments for finalized clinical notes.
+    """
+    __tablename__ = "clinical_note_amendments"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    clinic_id: Mapped[int] = mapped_column(ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False, index=True)
+    clinical_note_id: Mapped[int] = mapped_column(ForeignKey("clinical_notes.id", ondelete="CASCADE"), nullable=False, index=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_by_user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    # Relationships
+    clinical_note: Mapped["ClinicalNote"] = relationship("ClinicalNote", back_populates="amendments")
+    created_by_user: Mapped["User"] = relationship("User")
+
