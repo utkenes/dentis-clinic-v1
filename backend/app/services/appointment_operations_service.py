@@ -321,6 +321,28 @@ def complete_treatment(
     appointment.status = AppointmentStatus.COMPLETED
     appointment.completed_at = now_utc
 
+    # Phase 16: Auto-close any active instrument set usage for this appointment
+    from app.models.sterilization import InstrumentSetUsage, InstrumentSet, InstrumentSetStatus
+    active_usages = (
+        db.query(InstrumentSetUsage)
+        .filter(
+            InstrumentSetUsage.clinic_id == clinic_id,
+            InstrumentSetUsage.appointment_id == appointment.id,
+            InstrumentSetUsage.completed_at == None,
+        )
+        .all()
+    )
+    for u in active_usages:
+        u.completed_at = now_utc
+        set_obj = (
+            db.query(InstrumentSet)
+            .filter(InstrumentSet.clinic_id == clinic_id, InstrumentSet.id == u.instrument_set_id)
+            .with_for_update()
+            .first()
+        )
+        if set_obj and set_obj.status == InstrumentSetStatus.IN_USE:
+            set_obj.status = InstrumentSetStatus.USED_DIRTY
+
     audit_service.log_audit(
         db=db,
         clinic_id=clinic_id,
@@ -334,6 +356,7 @@ def complete_treatment(
     db.commit()
     db.refresh(appointment)
     return appointment
+
 
 
 def mark_no_show(
