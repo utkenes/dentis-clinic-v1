@@ -24,6 +24,7 @@ from app.models.prescription import Prescription, PrescriptionItem, Prescription
 from app.models.instruction import PostTreatmentInstructionTemplate, PatientInstruction
 from app.models.dental_lab import DentalLab, LabJob, LabJobType, LabJobStatus
 from app.models.recall_task import Recall, RecallType, RecallStatus, ClinicalTask, TaskStatus, PriorityLevel
+from app.models.treatment_room import TreatmentRoom
 
 __all__ = [
     "Base",
@@ -72,5 +73,6 @@ __all__ = [
     "ClinicalTask",
     "TaskStatus",
     "PriorityLevel",
+    "TreatmentRoom",
 ]
 
