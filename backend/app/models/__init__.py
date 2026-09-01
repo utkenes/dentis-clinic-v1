@@ -25,6 +25,23 @@ from app.models.instruction import PostTreatmentInstructionTemplate, PatientInst
 from app.models.dental_lab import DentalLab, LabJob, LabJobType, LabJobStatus
 from app.models.recall_task import Recall, RecallType, RecallStatus, ClinicalTask, TaskStatus, PriorityLevel
 from app.models.treatment_room import TreatmentRoom
+from app.models.inventory import (
+    InventoryItem,
+    InventoryLot,
+    StockMovement,
+    ProcedureMaterialUsage,
+    InventoryCategory,
+    InventoryUnit,
+    StockMovementType,
+)
+from app.models.sterilization import (
+    InstrumentSet,
+    InstrumentSetUsage,
+    SterilizationCycle,
+    SterilizationCycleItem,
+    InstrumentSetStatus,
+    SterilizationCycleStatus,
+)
 
 __all__ = [
     "Base",
@@ -74,5 +91,17 @@ __all__ = [
     "TaskStatus",
     "PriorityLevel",
     "TreatmentRoom",
+    "InventoryItem",
+    "InventoryLot",
+    "StockMovement",
+    "ProcedureMaterialUsage",
+    "InventoryCategory",
+    "InventoryUnit",
+    "StockMovementType",
+    "InstrumentSet",
+    "InstrumentSetUsage",
+    "SterilizationCycle",
+    "SterilizationCycleItem",
+    "InstrumentSetStatus",
+    "SterilizationCycleStatus",
 ]
-
