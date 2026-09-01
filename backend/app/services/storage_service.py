@@ -1,135 +1,104 @@
 import os
 import re
-import hashlib
 import uuid
-from typing import Tuple
-from fastapi import HTTPException, status
+from typing import Protocol, Tuple
+from fastapi import UploadFile, HTTPException, status
 
+ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".pdf", ".dcm", ".dicom"}
 ALLOWED_MIME_TYPES = {
-    "image/jpeg": [".jpg", ".jpeg"],
-    "image/png": [".png"],
-    "image/webp": [".webp"],
-    "application/pdf": [".pdf"],
+    "image/jpeg",
+    "image/png",
+    "application/pdf",
+    "application/dicom",
+    "image/dicom",
+    "application/octet-stream",
 }
-
-MAX_FILE_SIZE = 15 * 1024 * 1024  # 15 MB
-
-DEFAULT_STORAGE_DIR = os.getenv("STORAGE_DIR", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "storage", "uploads"))
+MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024  # 20 MB limit
 
 
 def sanitize_filename(filename: str) -> str:
     """
-    Sanitizes filenames to prevent directory traversal and unsafe characters.
+    Prevents path traversal attacks by stripping directory paths and invalid characters.
     """
-    filename = os.path.basename(filename)
-    filename = re.sub(r"[^\w\.-]", "_", filename)
-    return filename or "unnamed_file"
+    basename = os.path.basename(filename)
+    clean_name = re.sub(r"[^\w\.-]", "_", basename)
+    return clean_name or "file"
 
 
-def validate_file_upload(file_bytes: bytes, filename: str, content_type: str) -> Tuple[str, str, str, int]:
+class StorageProvider(Protocol):
+    def save_file(self, clinic_id: int, patient_id: int, upload_file: UploadFile) -> Tuple[str, str, int, str]:
+        ...
+
+    def delete_file(self, storage_key: str) -> bool:
+        ...
+
+    def get_file_path(self, storage_key: str) -> str:
+        ...
+
+
+class LocalStorageProvider:
     """
-    Validates file size, non-emptiness, MIME type, allowed extension, and calculates SHA-256 checksum.
-    Returns (sanitized_filename, mime_type, checksum_sha256, size_in_bytes).
+    Local filesystem storage provider with tenant isolation and security boundaries.
     """
-    file_size = len(file_bytes)
+    def __init__(self, base_dir: str = "uploads"):
+        self.base_dir = os.path.abspath(base_dir)
 
-    if file_size == 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Yüklenen dosya boş olamaz.",
-        )
+    def save_file(self, clinic_id: int, patient_id: int, upload_file: UploadFile) -> Tuple[str, str, int, str]:
+        original_name = sanitize_filename(upload_file.filename or "file")
+        ext = os.path.splitext(original_name)[1].lower()
 
-    if file_size > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Dosya boyutu çok büyük. Maksimum yükleme boyutu {MAX_FILE_SIZE // (1024 * 1024)} MB'dir.",
-        )
+        if ext not in ALLOWED_EXTENSIONS:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Desteklenmeyen dosya uzantısı '{ext}'. İzin verilenler: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
+            )
 
-    sanitized_name = sanitize_filename(filename)
-    ext = os.path.splitext(sanitized_name)[1].lower()
+        mime_type = upload_file.content_type or "application/octet-stream"
+        if mime_type not in ALLOWED_MIME_TYPES and not mime_type.startswith("image/"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Desteklenmeyen MIME türü '{mime_type}'."
+            )
 
-    # Determine allowed MIME types & check
-    if content_type not in ALLOWED_MIME_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail=f"Desteklenmeyen dosya türü ({content_type}). Yalnızca JPEG, PNG, WEBP ve PDF dosyalarına izin verilmektedir.",
-        )
+        # Read file contents and check size
+        file_bytes = upload_file.file.read()
+        size_bytes = len(file_bytes)
+        if size_bytes > MAX_FILE_SIZE_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Dosya boyutu çok büyük ({size_bytes // (1024*1024)} MB). Maksimum limit: 20 MB."
+            )
 
-    allowed_exts = ALLOWED_MIME_TYPES[content_type]
-    if ext not in allowed_exts:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Dosya uzantısı ({ext}) belirtilen MIME türü ({content_type}) ile eşleşmiyor.",
-        )
+        # Target tenant folder: uploads/patients/{clinic_id}/{patient_id}/
+        target_dir = os.path.join(self.base_dir, "patients", str(clinic_id), str(patient_id))
+        os.makedirs(target_dir, exist_ok=True)
 
-    checksum_sha256 = hashlib.sha256(file_bytes).hexdigest()
-    return sanitized_name, content_type, checksum_sha256, file_size
+        unique_id = uuid.uuid4().hex[:12]
+        file_key = f"{unique_id}_{original_name}"
+        full_path = os.path.join(target_dir, file_key)
 
+        with open(full_path, "wb") as f:
+            f.write(file_bytes)
 
-def save_file(file_bytes: bytes, filename: str, clinic_id: int) -> Tuple[str, str, str, int, str]:
-    """
-    Saves file bytes to isolated storage directory.
-    Returns (sanitized_filename, mime_type, checksum_sha256, file_size, storage_key).
-    """
-    sanitized_name, mime_type, checksum_sha256, file_size = validate_file_upload(
-        file_bytes, filename, filename
-    ) if False else (filename, "", "", 0)  # placeholder check
+        rel_storage_key = os.path.relpath(full_path, self.base_dir).replace("\\", "/")
+        return original_name, rel_storage_key, size_bytes, mime_type
 
-    # Compute checksum first
-    checksum_sha256 = hashlib.sha256(file_bytes).hexdigest()
-    file_size = len(file_bytes)
-    sanitized_name = sanitize_filename(filename)
-
-    clinic_dir = os.path.join(DEFAULT_STORAGE_DIR, f"clinic_{clinic_id}")
-    os.makedirs(clinic_dir, exist_ok=True)
-
-    unique_id = uuid.uuid4().hex
-    storage_filename = f"{unique_id}_{sanitized_name}"
-    storage_path = os.path.join(clinic_dir, storage_filename)
-
-    with open(storage_path, "wb") as f:
-        f.write(file_bytes)
-
-    # Relative storage key
-    storage_key = f"clinic_{clinic_id}/{storage_filename}"
-    return sanitized_name, mime_type, checksum_sha256, file_size, storage_key
-
-
-def get_file(storage_key: str) -> bytes:
-    """
-    Retrieves file bytes from storage key.
-    """
-    safe_key = os.path.normpath(storage_key).lstrip("\\/")
-    if ".." in safe_key:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Geçersiz dosya yolu.",
-        )
-
-    file_path = os.path.join(DEFAULT_STORAGE_DIR, safe_key)
-    if not os.path.exists(file_path):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Aranan dosya bulunamadı.",
-        )
-
-    with open(file_path, "rb") as f:
-        return f.read()
-
-
-def delete_file(storage_key: str) -> bool:
-    """
-    Deletes file from storage key if exists.
-    """
-    safe_key = os.path.normpath(storage_key).lstrip("\\/")
-    if ".." in safe_key:
+    def delete_file(self, storage_key: str) -> bool:
+        full_path = os.path.abspath(os.path.join(self.base_dir, storage_key))
+        if not full_path.startswith(self.base_dir):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Geçersiz dosya yolu.")
+        if os.path.exists(full_path):
+            os.remove(full_path)
+            return True
         return False
 
-    file_path = os.path.join(DEFAULT_STORAGE_DIR, safe_key)
-    if os.path.exists(file_path):
-        try:
-            os.remove(file_path)
-            return True
-        except OSError:
-            return False
-    return False
+    def get_file_path(self, storage_key: str) -> str:
+        full_path = os.path.abspath(os.path.join(self.base_dir, storage_key))
+        if not full_path.startswith(self.base_dir):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Geçersiz dosya yolu.")
+        if not os.path.exists(full_path):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fiziksel dosya bulunamadı.")
+        return full_path
+
+
+storage_provider = LocalStorageProvider()
