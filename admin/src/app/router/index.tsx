@@ -43,6 +43,11 @@ import { AdminRecallsPage } from '../../pages/admin/AdminRecallsPage';
 import { AdminTasksPage } from '../../pages/admin/AdminTasksPage';
 import { AdminOperationsPage } from '../../pages/admin/AdminOperationsPage';
 import { AdminTreatmentRoomsPage } from '../../pages/admin/AdminTreatmentRoomsPage';
+import { AdminInventoryDashboardPage } from '../../pages/admin/AdminInventoryDashboardPage';
+import { AdminInventoryItemDetailPage } from '../../pages/admin/AdminInventoryItemDetailPage';
+import { AdminSterilizationDashboardPage } from '../../pages/admin/AdminSterilizationDashboardPage';
+import { AdminInstrumentSetsPage } from '../../pages/admin/AdminInstrumentSetsPage';
+
 
 import { DoctorLabJobsPage } from '../../pages/doctor/DoctorLabJobsPage';
 import { DoctorRecallsPage } from '../../pages/doctor/DoctorRecallsPage';
@@ -206,7 +211,12 @@ export const AppRouter: React.FC = () => {
           <Route path="/admin/tasks" element={<AdminTasksPage />} />
           <Route path="/admin/operations" element={<AdminOperationsPage />} />
           <Route path="/admin/treatment-rooms" element={<AdminTreatmentRoomsPage />} />
+          <Route path="/admin/inventory" element={<AdminInventoryDashboardPage />} />
+          <Route path="/admin/inventory/items/:id" element={<AdminInventoryItemDetailPage />} />
+          <Route path="/admin/sterilization" element={<AdminSterilizationDashboardPage />} />
+          <Route path="/admin/instrument-sets" element={<AdminInstrumentSetsPage />} />
           <Route path="/clinic" element={<ClinicSettingsPage />} />
+
         </Route>
 
         {/* Doctor Portal Routes */}
