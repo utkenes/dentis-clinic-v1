@@ -44,6 +44,9 @@ from app.api.v1.endpoints import (
     admin_operations,
     admin_treatment_rooms,
     doctor_today,
+    admin_inventory,
+    admin_sterilization,
+    doctor_inventory,
 )
 
 api_router = APIRouter()
@@ -52,6 +55,7 @@ api_router.include_router(doctor_services.router, prefix="/doctor", tags=["Docto
 api_router.include_router(doctor_appointments.router, prefix="/doctor", tags=["Doctor Appointments"])
 api_router.include_router(doctor_patients.router, prefix="/doctor", tags=["Doctor Patients Workspace"])
 api_router.include_router(doctor_today.router, prefix="/doctor", tags=["Doctor Today Chairside"])
+api_router.include_router(doctor_inventory.router, prefix="/doctor", tags=["Doctor Inventory & Sterilization"])
 api_router.include_router(doctor.router, prefix="/doctor", tags=["Doctor Portal"])
 api_router.include_router(doctor_intake.router, prefix="/doctor", tags=["Doctor Intake"])
 api_router.include_router(doctor_documents.router, prefix="/doctor", tags=["Doctor Documents & Timeline"])
@@ -66,6 +70,8 @@ api_router.include_router(patient_consents.router, prefix="/patient/consents", t
 api_router.include_router(patient_prescriptions.router, prefix="/patient", tags=["Patient Prescriptions"])
 api_router.include_router(patient_instructions.router, prefix="/patient", tags=["Patient Instructions"])
 api_router.include_router(documents.router, prefix="/documents", tags=["Secure Documents"])
+api_router.include_router(admin_inventory.router, prefix="/admin", tags=["Admin Inventory"])
+api_router.include_router(admin_sterilization.router, prefix="/admin", tags=["Admin Sterilization & Sets"])
 api_router.include_router(admin_operations.router, prefix="/admin", tags=["Admin Clinic Operations"])
 api_router.include_router(admin_treatment_rooms.router, prefix="/admin", tags=["Admin Treatment Rooms"])
 api_router.include_router(admin_consent_templates.router, prefix="/admin/consent-templates", tags=["Admin Consent Templates"])
@@ -87,5 +93,3 @@ api_router.include_router(public_clinics.router, prefix="/clinics", tags=["Publi
 api_router.include_router(availability.router, prefix="/clinics", tags=["Availability"])
 api_router.include_router(appointments.router, prefix="/appointments", tags=["Appointments"])
 api_router.include_router(patient_notifications.router, prefix="", tags=["Patient Notifications & Preferences"])
-
-
