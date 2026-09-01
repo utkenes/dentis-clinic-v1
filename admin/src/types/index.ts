@@ -556,5 +556,73 @@ export * from './clinical';
 export * from './phase14';
 export * from './inventory';
 
+export enum CancellationReason {
+  PATIENT_REQUEST = 'PATIENT_REQUEST',
+  DOCTOR_UNAVAILABLE = 'DOCTOR_UNAVAILABLE',
+  CLINIC_REQUEST = 'CLINIC_REQUEST',
+  PAYMENT_ISSUE = 'PAYMENT_ISSUE',
+  DUPLICATE = 'DUPLICATE',
+  OTHER = 'OTHER',
+}
+
+export enum AttachmentCategory {
+  XRAY = 'XRAY',
+  PHOTO = 'PHOTO',
+  REPORT = 'REPORT',
+  CONSENT_FORM = 'CONSENT_FORM',
+  LAB_DOCUMENT = 'LAB_DOCUMENT',
+  OTHER = 'OTHER',
+}
+
+export interface PatientAttachment {
+  id: number;
+  clinic_id: number;
+  patient_id: number;
+  uploaded_by_user_id: number;
+  category: AttachmentCategory;
+  original_filename: string;
+  storage_key: string;
+  mime_type: string;
+  size_bytes: number;
+  notes?: string | null;
+  created_at: string;
+}
+
+export interface PatientDuplicateMatch {
+  match_reason: string;
+  primary_patient: Patient;
+  duplicate_patient: Patient;
+}
+
+
+export interface GlobalSearchResultItem {
+  patient: Patient;
+  last_appointment?: {
+    id: number;
+    start_datetime: string;
+    end_datetime: string;
+    status: string;
+    doctor_name: string;
+    service_name: string;
+  } | null;
+  next_appointment?: {
+    id: number;
+    start_datetime: string;
+    end_datetime: string;
+    status: string;
+    doctor_name: string;
+    service_name: string;
+  } | null;
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  total: number;
+  page: number;
+  limit: number;
+  items: GlobalSearchResultItem[];
+}
+
+
 
 
