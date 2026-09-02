@@ -555,6 +555,8 @@ export interface StaffUpdateInput {
 export * from './clinical';
 export * from './phase14';
 export * from './inventory';
+export * from './saas';
+
 
 export enum CancellationReason {
   PATIENT_REQUEST = 'PATIENT_REQUEST',
