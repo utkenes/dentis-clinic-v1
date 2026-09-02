@@ -18,13 +18,16 @@ from app.models.patient import Patient
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 
+from fastapi import Request
+
 def mevcut_kullaniciyi_getir(
+    request: Request,
     db: Session = Depends(veritabani_oturumu_al),
     token: str = Depends(oauth2_scheme),
 ) -> User:
     """
-    Gelen JWT bearer token'ı doğrular ve aktif veritabanı kullanıcısını getirir.
-    Token geçersiz ise 401 Unauthorized istisnası fırlatır.
+    Gelen JWT bearer token'ı doğrular, aktif veritabanı kullanıcısını getirir
+    ve tenant lifecycle mutasyon erişimini denetler.
     """
     kimlik_dogrulama_hatasi = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -49,7 +52,21 @@ def mevcut_kullaniciyi_getir(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Kullanıcı hesabı pasif durumdadır.",
         )
+
+    # Central Tenant Lifecycle Mutation Enforcement
+    if kullanici.clinic_id is not None:
+        from app.models.clinic import Clinic
+        from app.services.tenant_policy_service import check_tenant_mutation_access
+
+        # Exclude billing reactivation/cancellation endpoints from SUSPENDED mutation block
+        is_billing_endpoint = request.url.path.startswith("/api/v1/admin/subscription")
+        if not is_billing_endpoint:
+            clinic = db.query(Clinic).filter(Clinic.id == kullanici.clinic_id).first()
+            if clinic:
+                check_tenant_mutation_access(clinic, request_method=request.method)
+
     return kullanici
+
 
 
 def mevcut_hasta_getir(
@@ -102,7 +119,8 @@ def mevcut_personel_getir(
     """
     Geçerli kullanıcının STAFF veya ADMIN rolüne sahip olduğunu doğrular.
     """
-    if mevcut_kullanici.role not in (UserRole.STAFF, UserRole.ADMIN):
+    if mevcut_kullanici.role not in (UserRole.STAFF, UserRole.ADMIN, UserRole.CLINIC_OWNER):
+
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Bu işleme erişim yetkiniz bulunmamaktadır (Personel veya Admin yetkisi gereklidir).",
@@ -114,12 +132,40 @@ def mevcut_admin_getir(
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ) -> User:
     """
-    Geçerli kullanıcının ADMIN rolüne sahip olduğunu doğrular.
+    Geçerli kullanıcının ADMIN veya CLINIC_OWNER rolüne sahip olduğunu doğrular.
     """
-    if mevcut_kullanici.role != UserRole.ADMIN:
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.CLINIC_OWNER):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Bu işleme erişim yetkiniz bulunmamaktadır (Sadece Klinik Yönetici/Admin).",
+        )
+    return mevcut_kullanici
+
+
+def mevcut_owner_getir(
+    mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
+) -> User:
+    """
+    Geçerli kullanıcının CLINIC_OWNER (veya varsayılan olarak ADMIN) rolüne sahip olduğunu doğrular.
+    """
+    if mevcut_kullanici.role not in (UserRole.CLINIC_OWNER, UserRole.ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işleme erişim yetkiniz bulunmamaktadır (Sadece Klinik Sahibi/Owner).",
+        )
+    return mevcut_kullanici
+
+
+def mevcut_platform_admin_getir(
+    mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
+) -> User:
+    """
+    Geçerli kullanıcının PLATFORM_ADMIN rolüne sahip olduğunu doğrular.
+    """
+    if mevcut_kullanici.role != UserRole.PLATFORM_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işleme erişim yetkiniz bulunmamaktadır (Sadece Platform Admin).",
         )
     return mevcut_kullanici
 
@@ -133,7 +179,6 @@ def klinik_erisimini_dogrula(
     Kullanıcının erişmeye çalıştığı hedef_klinik_id ile kendi klinik_id değerinin eşleştiğini doğrular.
     Eşleşmeme durumunda 403 Forbidden istisnası fırlatır (Klinik A, Klinik B verisine erişemez).
     """
-    # Kullanıcı bir kliniğe bağlıysa ve hedef klinik farklıysa erişim engellenir
     if mevcut_kullanici.clinic_id is not None and mevcut_kullanici.clinic_id != hedef_klinik_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -158,7 +203,6 @@ def hasta_erisimini_dogrula(
             detail="Hasta bulunamadı.",
         )
 
-    # Hasta rolündeki kullanıcı denetimi
     if mevcut_kullanici.role == UserRole.PATIENT:
         if hasta.user_id != mevcut_kullanici.id:
             raise HTTPException(
@@ -166,7 +210,6 @@ def hasta_erisimini_dogrula(
                 detail="Başka bir hastanın özel verilerine erişim izniniz yoktur.",
             )
 
-    # Personel/Admin rolündeki kullanıcı denetimi (Klinik İzolasyonu)
     elif mevcut_kullanici.clinic_id is not None:
         if hasta.clinic_id != mevcut_kullanici.clinic_id:
             raise HTTPException(
@@ -177,8 +220,33 @@ def hasta_erisimini_dogrula(
     return hasta
 
 
+from fastapi import Request
+
+def verifi_tenant_access(
+    request: Request,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
+) -> None:
+    """
+    Central dependency inspecting tenant lifecycle status.
+    Blocks mutations (POST, PUT, PATCH, DELETE) for SUSPENDED and CANCELLED tenants.
+    """
+    from app.models.clinic import Clinic
+    from app.services.tenant_policy_service import check_tenant_mutation_access
+
+    if mevcut_kullanici and mevcut_kullanici.clinic_id:
+        clinic = db.query(Clinic).filter(Clinic.id == mevcut_kullanici.clinic_id).first()
+        if clinic:
+            check_tenant_mutation_access(clinic, request_method=request.method)
+
+
+
 # Alias Exports
 get_db = veritabani_oturumu_al
 require_admin = mevcut_admin_getir
+require_owner = mevcut_owner_getir
+require_platform_admin = mevcut_platform_admin_getir
 require_staff_or_admin = mevcut_personel_getir
 require_doctor = mevcut_doktor_getir
+
+

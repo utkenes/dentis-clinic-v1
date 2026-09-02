@@ -47,11 +47,27 @@ from app.api.v1.endpoints import (
     admin_inventory,
     admin_sterilization,
     doctor_inventory,
+    admin_patient_merge,
+    patient_attachments,
+    admin_consents,
+    admin_search,
+    admin_export,
+    admin_subscription,
+    billing_webhooks,
+    admin_onboarding,
+    admin_invitations,
+    platform_admin,
 )
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(admin_subscription.router, prefix="/admin/subscription", tags=["Admin Subscription & Plan Management"])
+api_router.include_router(billing_webhooks.router, prefix="/billing/webhooks", tags=["Billing Webhooks"])
+api_router.include_router(admin_onboarding.router, prefix="/admin/onboarding", tags=["Admin Clinic Onboarding Wizard"])
+api_router.include_router(admin_invitations.router, prefix="/admin/staff/invitations", tags=["Admin Staff & Doctor Invitations"])
+api_router.include_router(platform_admin.router, prefix="/platform", tags=["Platform Admin SaaS Operations"])
 api_router.include_router(doctor_services.router, prefix="/doctor", tags=["Doctor Services"])
+
 api_router.include_router(doctor_appointments.router, prefix="/doctor", tags=["Doctor Appointments"])
 api_router.include_router(doctor_patients.router, prefix="/doctor", tags=["Doctor Patients Workspace"])
 api_router.include_router(doctor_today.router, prefix="/doctor", tags=["Doctor Today Chairside"])
@@ -67,6 +83,11 @@ api_router.include_router(doctor_tasks.router, prefix="/doctor", tags=["Doctor C
 api_router.include_router(patient_intake.router, prefix="/patient", tags=["Patient Intake"])
 api_router.include_router(patient_documents.router, prefix="/patient/documents", tags=["Patient Documents"])
 api_router.include_router(patient_consents.router, prefix="/patient/consents", tags=["Patient Consents"])
+api_router.include_router(patient_attachments.router, prefix="/patients", tags=["Patient Attachments"])
+api_router.include_router(admin_consents.router, prefix="/admin/consents", tags=["Admin Consents & Templates"])
+api_router.include_router(admin_patient_merge.router, prefix="/admin/patients", tags=["Admin Patient Merge"])
+api_router.include_router(admin_search.router, prefix="/admin/search", tags=["Global Admin Search"])
+api_router.include_router(admin_export.router, prefix="/admin/export", tags=["Admin Data Exports"])
 api_router.include_router(patient_prescriptions.router, prefix="/patient", tags=["Patient Prescriptions"])
 api_router.include_router(patient_instructions.router, prefix="/patient", tags=["Patient Instructions"])
 api_router.include_router(documents.router, prefix="/documents", tags=["Secure Documents"])
@@ -93,3 +114,4 @@ api_router.include_router(public_clinics.router, prefix="/clinics", tags=["Publi
 api_router.include_router(availability.router, prefix="/clinics", tags=["Availability"])
 api_router.include_router(appointments.router, prefix="/appointments", tags=["Appointments"])
 api_router.include_router(patient_notifications.router, prefix="", tags=["Patient Notifications & Preferences"])
+
