@@ -6,7 +6,7 @@ from app.models.patient_preference import PatientPreference
 from app.models.doctor import Doctor, doctor_services
 from app.models.service import Service
 from app.models.schedule import DoctorSchedule, DoctorTimeOff
-from app.models.appointment import Appointment, AppointmentStatus
+from app.models.appointment import Appointment, AppointmentStatus, CancellationReason
 from app.models.notification import Notification, NotificationChannel, NotificationStatus
 from app.models.audit_log import AuditLog
 from app.models.clinical import (
@@ -16,10 +16,13 @@ from app.models.clinical import (
     TreatmentPlanItem,
     ClinicalProcedure,
     ClinicalNote,
+    ClinicalNoteAmendment,
 )
 from app.models.patient_intake import PatientIntake, IntakeStatus
 from app.models.clinical_document import ClinicalDocument, DocumentType
+from app.models.patient_attachment import PatientAttachment, AttachmentCategory
 from app.models.consent import ConsentTemplate, PatientConsent, ConsentType, ConsentStatus
+
 from app.models.prescription import Prescription, PrescriptionItem, PrescriptionStatus
 from app.models.instruction import PostTreatmentInstructionTemplate, PatientInstruction
 from app.models.dental_lab import DentalLab, LabJob, LabJobType, LabJobStatus
@@ -34,13 +37,18 @@ from app.models.inventory import (
     InventoryUnit,
     StockMovementType,
 )
-from app.models.sterilization import (
-    InstrumentSet,
-    InstrumentSetUsage,
-    SterilizationCycle,
-    SterilizationCycleItem,
-    InstrumentSetStatus,
-    SterilizationCycleStatus,
+from app.models.saas import (
+    SubscriptionPlan,
+    PlanFeature,
+    PlanLimit,
+    ClinicSubscription,
+    BillingCustomer,
+    BillingSubscription,
+    BillingWebhookEvent,
+    StaffInvitation,
+    PlanCode,
+    BillingCycle,
+    WebhookStatus,
 )
 
 __all__ = [
@@ -57,6 +65,7 @@ __all__ = [
     "DoctorTimeOff",
     "Appointment",
     "AppointmentStatus",
+    "CancellationReason",
     "Notification",
     "NotificationChannel",
     "NotificationStatus",
@@ -67,10 +76,13 @@ __all__ = [
     "TreatmentPlanItem",
     "ClinicalProcedure",
     "ClinicalNote",
+    "ClinicalNoteAmendment",
     "PatientIntake",
     "IntakeStatus",
     "ClinicalDocument",
     "DocumentType",
+    "PatientAttachment",
+    "AttachmentCategory",
     "ConsentTemplate",
     "PatientConsent",
     "ConsentType",
@@ -104,4 +116,16 @@ __all__ = [
     "SterilizationCycleItem",
     "InstrumentSetStatus",
     "SterilizationCycleStatus",
+    "SubscriptionPlan",
+    "PlanFeature",
+    "PlanLimit",
+    "ClinicSubscription",
+    "BillingCustomer",
+    "BillingSubscription",
+    "BillingWebhookEvent",
+    "StaffInvitation",
+    "PlanCode",
+    "BillingCycle",
+    "WebhookStatus",
 ]
+

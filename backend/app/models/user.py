@@ -15,6 +15,9 @@ class UserRole(str, enum.Enum):
     STAFF = "STAFF"
     ADMIN = "ADMIN"
     DOCTOR = "DOCTOR"
+    CLINIC_OWNER = "CLINIC_OWNER"
+    PLATFORM_ADMIN = "PLATFORM_ADMIN"
+
 
 
 class User(Base):
@@ -31,6 +34,7 @@ class User(Base):
 
     # Relationships
     clinic: Mapped[Optional["Clinic"]] = relationship("Clinic", back_populates="users")
-    patient_profile: Mapped[Optional["Patient"]] = relationship("Patient", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    patient_profile: Mapped[Optional["Patient"]] = relationship("Patient", back_populates="user", uselist=False, cascade="all, delete-orphan", foreign_keys="[Patient.user_id]")
     doctor_profile: Mapped[Optional["Doctor"]] = relationship("Doctor", back_populates="user", uselist=False)
+
 
