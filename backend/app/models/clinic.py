@@ -39,7 +39,9 @@ class Clinic(Base):
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     address: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    timezone: Mapped[str] = mapped_column(String(50), default="Europe/Istanbul", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
 
     # Phase 17 Tenant Lifecycle Fields
     subscription_status: Mapped[str] = mapped_column(String(30), default=SubscriptionStatus.TRIAL.value, nullable=False, index=True)

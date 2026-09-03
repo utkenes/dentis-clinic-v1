@@ -52,9 +52,17 @@ from app.models.saas import (
 )
 
 from app.models.security import PasswordResetToken
+from app.models.communication import (
+    CommunicationTemplate,
+    CommunicationAutomationRule,
+    CommunicationMessage,
+    CommunicationAttempt,
+    CommunicationChannel,
+    CommunicationMessageStatus,
+    AutomationEventType,
+)
 
 __all__ = [
-
     "Base",
     "Clinic",
     "User",
@@ -113,12 +121,6 @@ __all__ = [
     "InventoryCategory",
     "InventoryUnit",
     "StockMovementType",
-    "InstrumentSet",
-    "InstrumentSetUsage",
-    "SterilizationCycle",
-    "SterilizationCycleItem",
-    "InstrumentSetStatus",
-    "SterilizationCycleStatus",
     "SubscriptionPlan",
     "PlanFeature",
     "PlanLimit",
@@ -130,5 +132,14 @@ __all__ = [
     "PlanCode",
     "BillingCycle",
     "WebhookStatus",
+    "PasswordResetToken",
+    "CommunicationTemplate",
+    "CommunicationAutomationRule",
+    "CommunicationMessage",
+    "CommunicationAttempt",
+    "CommunicationChannel",
+    "CommunicationMessageStatus",
+    "AutomationEventType",
 ]
+
 
