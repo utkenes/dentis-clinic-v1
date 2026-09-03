@@ -557,6 +557,9 @@ export * from './phase14';
 export * from './inventory';
 export * from './saas';
 export * from './security';
+export * from './analytics';
+export * from './communication';
+
 
 
 
