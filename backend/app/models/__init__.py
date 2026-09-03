@@ -51,7 +51,10 @@ from app.models.saas import (
     WebhookStatus,
 )
 
+from app.models.security import PasswordResetToken
+
 __all__ = [
+
     "Base",
     "Clinic",
     "User",
