@@ -55,7 +55,8 @@ async def doktor_hasta_belgesi_yukle(
         description=description,
         appointment_id=appointment_id,
         doctor_id=doctor.id if doctor else None,
-        patient_visible=patient_visible,
+        patient_visible=str(patient_visible).lower() in ("true", "1"),
+
         tooth_number=tooth_number,
     )
 

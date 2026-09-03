@@ -57,10 +57,13 @@ from app.api.v1.endpoints import (
     admin_onboarding,
     admin_invitations,
     platform_admin,
+    admin_security,
 )
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(admin_security.router, prefix="/admin/settings", tags=["Admin Security Settings"])
+
 api_router.include_router(admin_subscription.router, prefix="/admin/subscription", tags=["Admin Subscription & Plan Management"])
 api_router.include_router(billing_webhooks.router, prefix="/billing/webhooks", tags=["Billing Webhooks"])
 api_router.include_router(admin_onboarding.router, prefix="/admin/onboarding", tags=["Admin Clinic Onboarding Wizard"])

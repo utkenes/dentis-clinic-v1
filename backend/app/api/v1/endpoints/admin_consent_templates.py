@@ -25,7 +25,16 @@ def admin_riza_sablonu_olustur(
     """
     Klinik için yeni bir onam / rıza formu şablonu oluşturur (Sadece Admin).
     """
-    return consent_service.create_consent_template(db=db, admin_user=mevcut_admin, data=data)
+    name_val = getattr(data, "name", None) or getattr(data, "title", "Consent Form")
+    return consent_service.create_consent_template(
+        db=db,
+        clinic_id=mevcut_admin.clinic_id,
+        name=name_val,
+        consent_type=data.consent_type,
+        content=data.content,
+        actor_user=mevcut_admin,
+    )
+
 
 
 @router.get("", response_model=List[ConsentTemplateResponse])
@@ -70,9 +79,18 @@ def admin_riza_sablonu_guncelle(
     """
     Şablonu günceller. Metin değiştirildiğinde versiyon otomatik artırılır.
     """
+    name_val = getattr(data, "name", None) or getattr(data, "title", None)
     return consent_service.update_consent_template(
-        db=db, admin_user=mevcut_admin, template_id=id, data=data
+        db=db,
+        clinic_id=mevcut_admin.clinic_id,
+        template_id=id,
+        actor_user=mevcut_admin,
+        name=name_val,
+        consent_type=getattr(data, "consent_type", None),
+        content=getattr(data, "content", None),
+        is_active=getattr(data, "is_active", None),
     )
+
 
 
 @router.delete("/{id}")

@@ -53,6 +53,15 @@ def mevcut_kullaniciyi_getir(
             detail="Kullanıcı hesabı pasif durumdadır.",
         )
 
+    # Deterministic Auth Version Revocation Check
+    token_auth_version = payload.get("auth_version", 1)
+    if kullanici.auth_version != token_auth_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="TOKEN_REVOKED: Oturumun geçerliliği sonlandırılmıştır. Lütfen tekrar giriş yapınız.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     # Central Tenant Lifecycle Mutation Enforcement
     if kullanici.clinic_id is not None:
         from app.models.clinic import Clinic
@@ -66,6 +75,7 @@ def mevcut_kullaniciyi_getir(
                 check_tenant_mutation_access(clinic, request_method=request.method)
 
     return kullanici
+
 
 
 
@@ -193,9 +203,16 @@ def hasta_erisimini_dogrula(
 ) -> Patient:
     """
     Hasta İzolasyonu Denetimi:
-    1. Hasta rolündeki kullanıcı sadece kendi hasta profiline erişebilir.
-    2. Personel veya Admin rollerindeki kullanıcılar kendi kliniklerine bağlı hastaların profiline erişebilir.
+    1. PLATFORM_ADMIN rolündeki kullanıcılar hasta klinik verilerine erişemez.
+    2. Hasta rolündeki kullanıcı sadece kendi hasta profiline erişebilir.
+    3. Personel veya Admin rollerindeki kullanıcılar kendi kliniklerine bağlı hastaların profiline erişebilir.
     """
+    if mevcut_kullanici.role == UserRole.PLATFORM_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="PLATFORM_ADMIN rolündeki kullanıcılar hasta klinik verilerine erişemez.",
+        )
+
     hasta = db.query(Patient).filter(Patient.id == hedef_hasta_id).first()
     if not hasta:
         raise HTTPException(
@@ -218,6 +235,7 @@ def hasta_erisimini_dogrula(
             )
 
     return hasta
+
 
 
 from fastapi import Request
