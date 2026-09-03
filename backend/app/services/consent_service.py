@@ -1,11 +1,13 @@
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Optional, Any
+
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from app.models.consent import ConsentTemplate, PatientConsent, ConsentStatus, ConsentType
 from app.models.patient import Patient
-from app.models.user import User
+from app.models.user import User, UserRole
+
 from app.services import audit_service
 
 
@@ -170,7 +172,13 @@ def record_consent_decision(
     if not consent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Onam kaydı bulunamadı.")
 
+    if actor_user and actor_user.role == UserRole.PATIENT:
+        patient = db.query(Patient).filter(Patient.id == consent.patient_id).first()
+        if not patient or patient.user_id != actor_user.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Başka bir hastanın onam formuna yanıt veremezsiniz.")
+
     if consent.status in [ConsentStatus.ACCEPTED, ConsentStatus.DECLINED]:
+
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Bu onam formu zaten sonuçlandırılmıştır (Mevcut durum: {consent.status.value})."
@@ -202,3 +210,112 @@ def record_consent_decision(
     db.commit()
     db.refresh(consent)
     return consent
+
+
+def assign_consent_to_patient(
+    db: Session,
+    actor_user: User,
+    patient_id: int,
+    data: Optional[Any] = None,
+    clinic_id: Optional[int] = None,
+    template_id: Optional[int] = None,
+    appointment_id: Optional[int] = None,
+) -> PatientConsent:
+    c_id = clinic_id if clinic_id is not None else actor_user.clinic_id
+    t_id = template_id if template_id is not None else (data.template_id if data else None)
+    app_id = appointment_id if appointment_id is not None else (getattr(data, "appointment_id", None) if data else None)
+    return issue_patient_consent(
+        db=db,
+        clinic_id=c_id,
+        patient_id=patient_id,
+        template_id=t_id,
+        actor_user=actor_user,
+        appointment_id=app_id,
+    )
+
+
+issue_consent_to_patient = issue_patient_consent
+
+
+def get_patient_consents(
+    db: Session,
+    patient: Optional[Patient] = None,
+    request_user: Optional[User] = None,
+    patient_id: Optional[int] = None,
+    status: Optional[ConsentStatus] = None,
+    **kwargs,
+) -> List[PatientConsent]:
+    user = request_user
+    c_id = patient.clinic_id if patient else (user.clinic_id if user else 1)
+
+    if patient:
+        p_id = patient.id
+    elif user and user.role == UserRole.PATIENT:
+        pat = db.query(Patient).filter(Patient.user_id == user.id, Patient.clinic_id == c_id).first()
+        p_id = pat.id if pat else None
+    else:
+        p_id = patient_id
+
+    query = db.query(PatientConsent).filter(PatientConsent.clinic_id == c_id)
+    if p_id is not None:
+        query = query.filter(PatientConsent.patient_id == p_id)
+    if status is not None:
+        query = query.filter(PatientConsent.status == status)
+
+    return query.order_by(PatientConsent.created_at.desc()).all()
+
+
+
+import json
+
+def respond_to_consent(
+    db: Session,
+    consent_id: int,
+    status_decision: Optional[ConsentStatus] = None,
+    actor_user: Optional[User] = None,
+    request_user: Optional[User] = None,
+    clinic_id: Optional[int] = None,
+    patient_name_snapshot: Optional[str] = None,
+    decision_metadata: Optional[str] = None,
+    data: Optional[Any] = None,
+    **kwargs,
+) -> PatientConsent:
+    user = actor_user or request_user
+    c_id = clinic_id if clinic_id is not None else (user.clinic_id if user else 1)
+
+    action_val = getattr(data, "action", None) if data else kwargs.get("action")
+    if action_val:
+        status_val = ConsentStatus.ACCEPTED if str(action_val).upper() == "ACCEPT" else ConsentStatus.DECLINED
+    else:
+        status_val = status_decision or kwargs.get("status") or ConsentStatus.ACCEPTED
+
+    p_name = patient_name_snapshot or (getattr(data, "patient_name_snapshot", None) if data else None)
+    meta = decision_metadata or (getattr(data, "decision_metadata", None) if data else None)
+    if not meta:
+        meta_dict = {
+            "action": action_val or status_val.value,
+            "accepted_by_email": user.email if user else None,
+        }
+        if kwargs.get("user_agent"):
+            meta_dict["user_agent"] = kwargs["user_agent"]
+        if kwargs.get("ip_address"):
+            meta_dict["ip_address"] = kwargs["ip_address"]
+        meta = json.dumps(meta_dict)
+
+
+
+
+    return record_consent_decision(
+        db=db,
+        clinic_id=c_id,
+        consent_id=consent_id,
+        status_decision=status_val,
+        actor_user=user,
+        patient_name_snapshot=p_name,
+        decision_metadata=meta,
+    )
+
+
+
+
+

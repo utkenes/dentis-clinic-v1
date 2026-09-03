@@ -11,6 +11,11 @@ from app.schemas.phase13 import ClinicalDocumentUpdate
 from app.services import storage_service, audit_service
 
 
+from app.core.config import settings
+from app.core.security import verify_file_magic_bytes
+from app.services.file_scanner_service import get_file_scanner, FileScanResult
+
+
 def upload_clinical_document(
     db: Session,
     actor_user: User,
@@ -26,6 +31,44 @@ def upload_clinical_document(
     patient_visible: bool = False,  # Default False per security directive
     tooth_number: Optional[str] = None,
 ) -> ClinicalDocument:
+    # 0. Platform Admin Isolation Check
+    if actor_user.role == UserRole.PLATFORM_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="PLATFORM_ADMIN rolündeki kullanıcılar hasta klinik belgelerine doğrudan erişemez veya belge yükleyemez.",
+        )
+
+    # 1. Size Validation
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if len(file_bytes) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"UPLOAD_TOO_LARGE: Dosya boyutu {settings.MAX_UPLOAD_SIZE_MB}MB limitini aşmaktadır.",
+        )
+
+    # 2. Extension and Magic Bytes Signature Check
+    ext = filename.split(".")[-1].lower() if "." in filename else ""
+    if ext not in settings.ALLOWED_UPLOAD_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"UNSUPPORTED_FILE_TYPE: Desteklenmeyen dosya uzantısı (.{ext}).",
+        )
+
+    if not verify_file_magic_bytes(file_bytes=file_bytes, extension=ext):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="UNSUPPORTED_FILE_TYPE: Dosya uzantısı ile gerçek dosya içeriği (magic bytes) uyuşmamaktadır.",
+        )
+
+    # 3. Security Scanner Check
+    scanner = get_file_scanner()
+    scan_result = scanner.scan_bytes(file_bytes=file_bytes, filename=filename)
+    if scan_result == FileScanResult.REJECTED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="FILE_SECURITY_REJECTED: Dosya güvenlik taramasından geçemedi ve reddedildi.",
+        )
+
     patient = db.query(Patient).filter(
         Patient.id == patient_id,
         Patient.clinic_id == actor_user.clinic_id,
@@ -81,6 +124,7 @@ def upload_clinical_document(
     return doc
 
 
+
 def get_patient_documents(
     db: Session,
     request_user: User,
@@ -130,11 +174,18 @@ def get_patient_documents(
 
 
 def get_document_by_id(db: Session, request_user: User, document_id: int) -> ClinicalDocument:
+    if request_user.role == UserRole.PLATFORM_ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="PLATFORM_ADMIN rolündeki kullanıcılar hasta klinik belgelerine erişemez.",
+        )
+
     doc = db.query(ClinicalDocument).filter(
         ClinicalDocument.id == document_id,
         ClinicalDocument.clinic_id == request_user.clinic_id,
         ClinicalDocument.is_deleted == False,
     ).first()
+
 
     if not doc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Klinik belge bulunamadı.")
@@ -149,8 +200,9 @@ def get_document_by_id(db: Session, request_user: User, document_id: int) -> Cli
 
 def download_document_file(db: Session, request_user: User, document_id: int) -> Tuple[bytes, str, str]:
     doc = get_document_by_id(db, request_user, document_id)
-    file_bytes = storage_service.get_file(doc.storage_key)
-    return file_bytes, doc.mime_type, doc.file_name
+    content, mime_type, filename = storage_service.get_file(doc.storage_key)
+    return content, doc.mime_type or mime_type, doc.file_name or filename
+
 
 
 def update_document_metadata(

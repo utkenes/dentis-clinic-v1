@@ -1,7 +1,8 @@
 import os
 import re
 import uuid
-from typing import Protocol, Tuple
+from typing import Protocol, Tuple, Optional
+
 from fastapi import UploadFile, HTTPException, status
 
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".pdf", ".dcm", ".dicom"}
@@ -14,6 +15,8 @@ ALLOWED_MIME_TYPES = {
     "application/octet-stream",
 }
 MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024  # 20 MB limit
+DEFAULT_STORAGE_DIR = os.path.abspath("uploads")
+
 
 
 def sanitize_filename(filename: str) -> str:
@@ -99,6 +102,62 @@ class LocalStorageProvider:
         if not os.path.exists(full_path):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Fiziksel dosya bulunamadı.")
         return full_path
+
+
+_default_provider = LocalStorageProvider()
+
+
+import hashlib
+
+
+def save_file(
+    clinic_id: int = 1,
+    patient_id: int = 0,
+    upload_file: Optional[UploadFile] = None,
+    file_bytes: Optional[bytes] = None,
+    filename: Optional[str] = None,
+    **kwargs,
+) -> Tuple[str, str, str, int, str]:
+    if upload_file is not None:
+        orig_name, rel_key, size, mime = _default_provider.save_file(clinic_id, patient_id, upload_file)
+        checksum = hashlib.sha256(upload_file.file.read() if hasattr(upload_file.file, 'read') else b"").hexdigest()
+        return orig_name, mime, checksum, size, rel_key
+
+    if file_bytes is not None:
+        fname = filename or "file.dat"
+        orig_name = sanitize_filename(fname)
+        mime = "application/pdf" if orig_name.endswith(".pdf") else "image/jpeg"
+        checksum = hashlib.sha256(file_bytes).hexdigest()
+        target_dir = os.path.join(_default_provider.base_dir, "patients", str(clinic_id), str(patient_id))
+        os.makedirs(target_dir, exist_ok=True)
+        file_key = f"{uuid.uuid4().hex[:12]}_{orig_name}"
+        full_path = os.path.join(target_dir, file_key)
+        with open(full_path, "wb") as f:
+            f.write(file_bytes)
+        rel_key = os.path.relpath(full_path, _default_provider.base_dir).replace("\\", "/")
+        return orig_name, mime, checksum, len(file_bytes), rel_key
+
+    raise HTTPException(status_code=400, detail="Dosya içeriği yüklenemedi.")
+
+
+
+def delete_file(storage_key: str) -> bool:
+    return _default_provider.delete_file(storage_key)
+
+
+def get_file_path(storage_key: str) -> str:
+    return _default_provider.get_file_path(storage_key)
+
+
+def get_file(storage_key: str) -> Tuple[bytes, str, str]:
+    full_path = get_file_path(storage_key)
+    with open(full_path, "rb") as f:
+        content = f.read()
+    filename = os.path.basename(full_path)
+    mime = "application/pdf" if filename.endswith(".pdf") else "image/jpeg"
+    return content, mime, filename
+
+
 
 
 storage_provider = LocalStorageProvider()
