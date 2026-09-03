@@ -58,11 +58,24 @@ from app.api.v1.endpoints import (
     admin_invitations,
     platform_admin,
     admin_security,
+    admin_analytics,
+    doctor_analytics,
+    admin_communications,
+    admin_communication_templates,
+    admin_communication_settings,
+    patient_communications,
 )
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
 api_router.include_router(admin_security.router, prefix="/admin/settings", tags=["Admin Security Settings"])
+api_router.include_router(admin_analytics.router, prefix="/admin/analytics", tags=["Admin Clinic Analytics"])
+api_router.include_router(doctor_analytics.router, prefix="/doctor", tags=["Doctor Personal Analytics"])
+api_router.include_router(admin_communications.router, prefix="/admin/communications", tags=["Admin Communication Center"])
+api_router.include_router(admin_communication_templates.router, prefix="/admin/communication-templates", tags=["Admin Communication Templates"])
+api_router.include_router(admin_communication_settings.router, prefix="/admin/settings", tags=["Admin Communication Settings"])
+api_router.include_router(patient_communications.router, prefix="/patient", tags=["Patient Communication History"])
+
 
 api_router.include_router(admin_subscription.router, prefix="/admin/subscription", tags=["Admin Subscription & Plan Management"])
 api_router.include_router(billing_webhooks.router, prefix="/billing/webhooks", tags=["Billing Webhooks"])
