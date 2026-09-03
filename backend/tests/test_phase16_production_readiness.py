@@ -329,8 +329,9 @@ def test_patient_attachments(client, setup_phase16_data, test_db):
     data = setup_phase16_data
     headers = get_auth_header(data["admin_user"])
 
-    # Upload test image attachment
-    file_content = b"fake image binary content"
+    # Upload test image attachment with valid PNG magic bytes
+    file_content = b"\x89PNG\r\n\x1a\n_fake_image_binary_content"
+
     files = {"file": ("xray_panoramic.png", io.BytesIO(file_content), "image/png")}
     form_data = {"category": AttachmentCategory.XRAY.value, "notes": "Panoramic X-Ray"}
 

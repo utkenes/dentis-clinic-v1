@@ -72,7 +72,8 @@ def test_patient_visibility_isolation_and_file_download(client: TestClient, doc_
     headers_patient = {"Authorization": f"Bearer {doc_test_data['token_patient']}"}
     patient_id = doc_test_data["patient"].id
 
-    fake_bytes = b"JPEG_IMAGE_DATA_XYZ"
+    fake_bytes = b"\xff\xd8\xff\xe0\x00\x10JFIF_SAMPLE_IMAGE_DATA"
+
     files = {"file": ("sample.jpg", io.BytesIO(fake_bytes), "image/jpeg")}
     data = {
         "document_type": "INTRAORAL_PHOTO",
