@@ -1,70 +1,65 @@
-"""
-In-Memory Rate Limiter (Süreç İçi Oran Sınırlayıcı).
-
-===================================================================================
-SINGLE-INSTANCE ONLY LIMITATION WARNING:
------------------------------------------------------------------------------------
-This in-memory rate limiter operates locally per application process.
-Prior to scaling horizontally across multiple worker nodes, serverless instances,
-or container replicas, it MUST be replaced with a distributed rate limiting
-implementation (such as a Redis-backed sliding window / token bucket algorithm).
-===================================================================================
-"""
-
 import time
 from collections import defaultdict
-from typing import Dict, List
-from fastapi import Request, HTTPException, status
+from typing import Dict, List, Tuple
+from fastapi import HTTPException, Request, status
 from app.core.config import settings
 
 
-class InMemoryRateLimiter:
+class CentralizedRateLimiter:
     """
-    Kullanıcı IP adresi ve uç nokta öneki bazında sliding window oran sınırlaması yürütür.
+    Kritik güvenlik ve kimlik doğrulama uç noktaları için merkezi oran sınırlayıcı (Rate Limiter).
+    /auth/login, /auth/password-reset-request, /auth/password-reset-confirm, /admin/invitations/accept
+    gibi hassas rotaları kaba kuvvet (brute-force) ve kötüye kullanıma karşı korur.
     """
-    def __init__(self):
-        # key -> list of timestamps
+
+    def __init__(self, max_requests: int = 10, window_seconds: int = 60):
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        # Storage: endpoint_key -> list of timestamps
         self._requests: Dict[str, List[float]] = defaultdict(list)
 
-    def check(self, key: str, limit: int, window_seconds: int = 60) -> bool:
+    def check_rate_limit(self, key: str) -> None:
+        """
+        Geçerli key (IP adresi veya endpoint+IP) için istek oranını kontrol eder.
+        Limit aşıldıysa 429 Too Many Requests istisnası fırlatır.
+        """
         now = time.time()
-        cutoff = now - window_seconds
+        timestamps = self._requests[key]
 
-        # Clean old timestamps
-        timestamps = [t for t in self._requests[key] if t > cutoff]
-        self._requests[key] = timestamps
+        # Evict old timestamps outside sliding window
+        valid_timestamps = [t for t in timestamps if now - t < self.window_seconds]
+        self._requests[key] = valid_timestamps
 
-        if len(timestamps) >= limit:
-            return False
-
-        self._requests[key].append(now)
-        return True
-
-    def clear(self):
-        self._requests.clear()
-
-
-limiter_instance = InMemoryRateLimiter()
-
-
-def check_rate_limit(
-    key_prefix: str,
-    limit_per_minute: int = 60,
-):
-    """
-    FastAPI Bağımlılık Enjeksiyonu Fonksiyonu (Dependency).
-    """
-    def dependency(request: Request):
-        client_ip = request.client.host if request.client else "127.0.0.1"
-        key = f"{key_prefix}:{client_ip}"
-        
-        # Override limit if set in config
-        effective_limit = min(limit_per_minute, settings.RATE_LIMIT_PER_MINUTE)
-        
-        if not limiter_instance.check(key=key, limit=effective_limit, window_seconds=60):
+        if len(valid_timestamps) >= self.max_requests:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Çok fazla istek gönderildi. Lütfen bir süre sonra tekrar deneyiniz.",
+                detail="Çok fazla başarısız istek gönderildi. Lütfen bir süre sonra tekrar deneyiniz.",
             )
 
+        self._requests[key].append(now)
+
+    def reset_key(self, key: str) -> None:
+        """
+        Başarılı işlem sonrasında sayacı sıfırlar.
+        """
+        if key in self._requests:
+            del self._requests[key]
+
+
+# Global rate limiters
+auth_rate_limiter = CentralizedRateLimiter(max_requests=10, window_seconds=60)
+password_reset_rate_limiter = CentralizedRateLimiter(max_requests=5, window_seconds=60)
+invitation_rate_limiter = CentralizedRateLimiter(max_requests=10, window_seconds=60)
+
+
+def check_rate_limit(key: str = "default", limit_per_minute: int = 60):
+    """
+    Geriye dönük uyumluluk için FastAPI bağımlılık fabrikası (Dependency Factory).
+    """
+    def dependency(request: Request = None):
+        ip = request.client.host if (request and request.client) else "unknown"
+        full_key = f"{key}:{ip}"
+        auth_rate_limiter.check_rate_limit(full_key)
     return dependency
+
+

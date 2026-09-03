@@ -44,13 +44,27 @@ class Settings(BaseSettings):
             return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
         return ["*"]
 
+    # Phase 18 Security Hardening Settings
+    AUTH_MAX_FAILED_ATTEMPTS: int = 5
+    AUTH_LOCKOUT_MINUTES: int = 15
+    PASSWORD_RESET_TOKEN_EXPIRE_HOURS: int = 2
+    MAX_UPLOAD_SIZE_MB: int = 15
+    ALLOWED_UPLOAD_EXTENSIONS: List[str] = ["pdf", "jpg", "jpeg", "png", "dcm"]
+    ALLOWED_UPLOAD_MIME_TYPES: List[str] = [
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+        "application/dicom",
+        "application/octet-stream",
+    ]
+    SECURITY_SCANNER_PROVIDER: str = "noop"  # 'noop', 'clamav', 'cloud'
+
     # Oran Sınırlama (Rate Limiting)
     RATE_LIMIT_PER_MINUTE: int = 60
 
     # Korumalı Kayıt Gizli Anahtarları (Protected Registration Secrets)
     ADMIN_REGISTRATION_ID: Union[str, None] = "dev-admin-secret-2026"
     STAFF_REGISTRATION_ID: Union[str, None] = "dev-staff-secret-2026"
-
 
     def veritabani_url_getir(self) -> str:
         """
@@ -71,11 +85,21 @@ class Settings(BaseSettings):
             DEFAULT_SECRET = "09d25e094faa6ca2556c818166b7a9563b93f7099f6f0f4caa6cf63b88e8d3e7"
             if self.SECRET_KEY == DEFAULT_SECRET:
                 raise ValueError("CRITICAL CONFIGURATION ERROR: Production environment cannot use default SECRET_KEY!")
-            if self.POSTGRES_PASSWORD == "postgrespassword" and not self.DATABASE_URL:
+            if self.POSTGRES_PASSWORD in ("dentis", "postgres", "postgrespassword") and not self.DATABASE_URL:
                 raise ValueError("CRITICAL CONFIGURATION ERROR: Production environment cannot use default POSTGRES_PASSWORD!")
+            
+            # Wildcard CORS check in production
+            origins = self.cors_origins_listesi()
+            if "*" in origins:
+                raise ValueError("CRITICAL CONFIGURATION ERROR: Wildcard origins ('*') are forbidden in production with credentials!")
+
+            # NoOp Scanner check in production
+            if self.SECURITY_SCANNER_PROVIDER.lower() == "noop":
+                raise ValueError("CRITICAL CONFIGURATION ERROR: NoOpFileSecurityScanner is strictly forbidden in production!")
 
     model_config = SettingsConfigDict(case_sensitive=True, env_file=".env")
 
 
 settings = Settings()
+
 
