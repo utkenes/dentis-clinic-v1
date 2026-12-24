@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import or_, func
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_personel_getir
+from app.api.deps import mevcut_personel_getir, get_user_clinic_id
+
 from app.models.user import User
 from app.models.patient import Patient
 from app.models.appointment import Appointment, AppointmentStatus
@@ -39,7 +40,8 @@ def global_admin_arama(
             detail="Arama sorgusu en az 2 karakter olmalıdır."
         )
 
-    clinic_id = mevcut_personel.clinic_id
+    clinic_id = get_user_clinic_id(mevcut_personel, db)
+
     now_utc = datetime.now(timezone.utc)
 
     patient_query = db.query(Patient).filter(

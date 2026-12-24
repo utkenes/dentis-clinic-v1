@@ -64,6 +64,44 @@ def doktor_randevularini_getir(
     )
 
 
+from app.schemas.appointment import CalendarEventResponse
+from app.services import appointment_service
+from datetime import timezone
+
+@router.get("/calendar", response_model=List[CalendarEventResponse])
+def doktor_takvim_randevularini_getir(
+    start: str = Query(..., description="Başlangıç tarihi (YYYY-MM-DD veya ISO)"),
+    end: str = Query(..., description="Bitiş tarihi (YYYY-MM-DD veya ISO)"),
+    service_id: Optional[int] = Query(None, description="Hizmet ID filtresi"),
+    room_id: Optional[int] = Query(None, description="Tedavi Odası ID filtresi"),
+    db: Session = Depends(veritabani_oturumu_al),
+    doktor: Doctor = Depends(mevcut_doktor_getir),
+) -> Any:
+    """
+    Doktor için yetkili takvim randevu verilerini getirir (Sadece kendi randevuları).
+    Maksimum aralık: 62 gün.
+    """
+    try:
+        s_clean = start.replace(" ", "+")
+        e_clean = end.replace(" ", "+")
+        start_dt = datetime.fromisoformat(s_clean) if "T" in s_clean else datetime.combine(datetime.strptime(s_clean[:10], "%Y-%m-%d").date(), datetime.min.time()).replace(tzinfo=timezone.utc)
+        end_dt = datetime.fromisoformat(e_clean) if "T" in e_clean else datetime.combine(datetime.strptime(e_clean[:10], "%Y-%m-%d").date(), datetime.max.time()).replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Geçersiz tarih formatı. YYYY-MM-DD veya ISO formatı bekleniyor.")
+
+
+    return appointment_service.get_calendar_events(
+        db=db,
+        clinic_id=doktor.clinic_id,
+        start_dt=start_dt,
+        end_dt=end_dt,
+        doctor_id=doktor.id,
+        service_id=service_id,
+        room_id=room_id,
+    )
+
+
+
 @router.get("/appointments/{appointment_id}", response_model=RandevuCevabi)
 def doktor_randevu_detay_getir(
     appointment_id: int,

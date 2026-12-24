@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { Calendar, Clock, Coffee, User, Stethoscope, Users, Wrench, CalendarClock, CheckSquare, Armchair, LayoutDashboard } from 'lucide-react';
+import { Calendar, Clock, Coffee, User, Stethoscope, Users, Wrench, CalendarClock, CheckSquare, Armchair, LayoutDashboard, Activity } from 'lucide-react';
+
 import { clsx } from 'clsx';
 import { useAuth } from '../../lib/auth/AuthContext';
 
@@ -14,16 +15,21 @@ export const DoctorSidebar: React.FC<DoctorSidebarProps> = ({ isMobileOpen = fal
 
   const navItems = [
     { label: 'Dashboard', path: '/doctor/dashboard', icon: LayoutDashboard },
+    { label: 'Canlı Operasyon Odası', path: '/doctor/chairside-workspace', icon: Activity },
+    { label: 'Tedavi Operasyonları', path: '/doctor/treatment', icon: Stethoscope },
+
     { label: 'Bugünkü Hastalarım', path: '/doctor/today', icon: Armchair },
-    { label: 'Randevularım', path: '/doctor/appointments', icon: Calendar },
+
+    { label: 'Takvimim', path: '/doctor/calendar', icon: Calendar },
+    { label: 'Randevularım', path: '/doctor/appointments', icon: Clock },
     { label: 'Hastalarım', path: '/doctor/patients', icon: Users },
     { label: 'Lab İşlerim', path: '/doctor/lab-jobs', icon: Wrench },
     { label: 'Kontrollerim', path: '/doctor/recalls', icon: CalendarClock },
     { label: 'Görevlerim', path: '/doctor/tasks', icon: CheckSquare },
-    { label: 'Takvimim', path: '/doctor/schedule', icon: Clock },
     { label: 'İzin Taleplerim', path: '/doctor/time-off', icon: Coffee },
     { label: 'Profilim', path: '/doctor/profile', icon: User },
   ];
+
 
   const content = (
     <div className="flex flex-col justify-between h-full p-6">

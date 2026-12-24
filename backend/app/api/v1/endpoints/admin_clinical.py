@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_personel_getir, hasta_erisimini_dogrula
+from app.api.deps import mevcut_personel_getir, mevcut_personel_veya_doktor_getir, hasta_erisimini_dogrula, get_user_clinic_id
+
+
 from app.models.user import User
 from app.schemas.clinical import (
     ClinicalRecordResponse,
@@ -36,7 +38,7 @@ router = APIRouter()
 def klinik_kaydi_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_or_create_clinical_record(db, mevcut_personel.clinic_id, patient_id)
@@ -46,7 +48,7 @@ def klinik_kaydi_getir(
 def odontogram_bulgularini_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_odontogram_findings(db, mevcud_clinic_id(mevcut_personel), patient_id)
@@ -57,7 +59,7 @@ def odontogram_bulgu_ekle(
     patient_id: int,
     finding_in: ToothFindingCreate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.create_tooth_finding(db, mevcud_clinic_id(mevcut_personel), patient_id, finding_in, mevcut_personel)
@@ -69,7 +71,7 @@ def odontogram_bulgu_guncelle(
     finding_id: int,
     finding_in: ToothFindingUpdate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.update_tooth_finding(db, mevcud_clinic_id(mevcut_personel), patient_id, finding_id, finding_in, mevcut_personel)
@@ -80,7 +82,7 @@ def odontogram_bulgu_sil(
     patient_id: int,
     finding_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> None:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     clinical_service.delete_tooth_finding(db, mevcud_clinic_id(mevcut_personel), patient_id, finding_id, mevcut_personel)
@@ -92,7 +94,7 @@ def odontogram_bulgu_sil(
 def tedavi_planlarini_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_treatment_plans(db, mevcud_clinic_id(mevcut_personel), patient_id)
@@ -103,7 +105,7 @@ def tedavi_plani_olustur(
     patient_id: int,
     plan_in: TreatmentPlanCreate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.create_treatment_plan(db, mevcud_clinic_id(mevcut_personel), patient_id, plan_in, mevcut_personel)
@@ -114,7 +116,7 @@ def tedavi_plani_detay_getir(
     patient_id: int,
     plan_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_treatment_plan_by_id(db, mevcud_clinic_id(mevcut_personel), patient_id, plan_id)
@@ -126,7 +128,7 @@ def tedavi_plani_guncelle(
     plan_id: int,
     plan_in: TreatmentPlanUpdate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.update_treatment_plan(db, mevcud_clinic_id(mevcut_personel), patient_id, plan_id, plan_in, mevcut_personel)
@@ -138,7 +140,7 @@ def tedavi_plani_kalemi_ekle(
     plan_id: int,
     item_in: TreatmentPlanItemCreate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.add_treatment_plan_item(db, mevcud_clinic_id(mevcut_personel), patient_id, plan_id, item_in, mevcut_personel)
@@ -151,7 +153,7 @@ def tedavi_plani_kalemi_guncelle(
     item_id: int,
     item_in: TreatmentPlanItemUpdate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.update_treatment_plan_item(db, mevcud_clinic_id(mevcut_personel), patient_id, plan_id, item_id, item_in, mevcut_personel)
@@ -163,7 +165,7 @@ def tedavi_plani_kalemi_sil(
     plan_id: int,
     item_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> None:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     clinical_service.delete_treatment_plan_item(db, mevcud_clinic_id(mevcut_personel), patient_id, plan_id, item_id, mevcut_personel)
@@ -175,7 +177,7 @@ def tedavi_plani_kalemi_sil(
 def yapilan_islemleri_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_clinical_procedures(db, mevcud_clinic_id(mevcut_personel), patient_id)
@@ -186,7 +188,7 @@ def yapilan_islem_kaydet(
     patient_id: int,
     procedure_in: ClinicalProcedureCreate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.record_clinical_procedure(db, mevcud_clinic_id(mevcut_personel), patient_id, procedure_in, mevcut_personel)
@@ -198,7 +200,7 @@ def yapilan_islem_kaydet(
 def klinik_notlari_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_clinical_notes(db, mevcud_clinic_id(mevcut_personel), patient_id)
@@ -209,7 +211,7 @@ def klinik_not_ekle(
     patient_id: int,
     note_in: ClinicalNoteCreate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.create_clinical_note(db, mevcud_clinic_id(mevcut_personel), patient_id, note_in, mevcut_personel)
@@ -221,7 +223,7 @@ def klinik_not_guncelle(
     note_id: int,
     note_in: ClinicalNoteUpdate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_note_service.update_clinical_note(
@@ -239,7 +241,7 @@ def klinik_not_kesinlestir(
     patient_id: int,
     note_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_note_service.finalize_clinical_note(
@@ -256,7 +258,7 @@ def klinik_not_zeyilname_ekle(
     note_id: int,
     amendment_in: ClinicalNoteAmendmentCreate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_note_service.create_clinical_note_amendment(
@@ -275,7 +277,7 @@ def klinik_not_zeyilname_ekle(
 def klinik_gecmisi_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_clinical_history(db, mevcud_clinic_id(mevcut_personel), patient_id)
@@ -294,13 +296,15 @@ def mevcud_clinic_id(user: User) -> int:
 def klinik_gecmisi_getir(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return clinical_service.get_clinical_history(db, mevcud_clinic_id(mevcut_personel), patient_id)
 
 
-def mevcud_clinic_id(user: User) -> int:
-    if user.clinic_id is None:
+def mevcud_clinic_id(user: User, db: Session = None) -> int:
+    cid = get_user_clinic_id(user, db)
+    if cid is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kullanıcı bir kliniğe atanmamış.")
-    return user.clinic_id
+    return cid
+

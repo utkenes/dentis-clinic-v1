@@ -90,3 +90,20 @@ class RandevuCevabi(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
+class CalendarEventResponse(BaseModel):
+    id: int
+    clinic_id: int
+    patient_id: int
+    patient_name: str
+    doctor_id: int
+    doctor_name: str
+    service_id: int
+    service_name: str
+    room_id: Optional[int] = None
+    room_name: Optional[str] = None
+    start: datetime
+    end: datetime
+    status: AppointmentStatus
+
+    model_config = ConfigDict(from_attributes=True)

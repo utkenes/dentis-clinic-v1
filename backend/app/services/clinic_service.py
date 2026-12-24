@@ -6,7 +6,7 @@ doktor-hizmet eşleştirmelerinin, çalışma planlarının ve izinlerinin yöne
 """
 
 from typing import List, Optional
-from datetime import time, datetime
+from datetime import time, datetime, timezone
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
@@ -16,8 +16,9 @@ from app.models.service import Service
 from app.models.schedule import DoctorSchedule, DoctorTimeOff
 from app.models.patient import Patient
 from app.models.clinic import Clinic
-from app.models.appointment import Appointment
+from app.models.appointment import Appointment, AppointmentStatus
 from app.models.user import User
+
 from app.schemas.doctor import DoktorOlusturIstegi, DoktorGuncelleIstegi
 from app.schemas.service import HizmetOlusturIstegi, HizmetGuncelleIstegi
 from app.schemas.clinic import ClinicUpdate
@@ -647,15 +648,79 @@ def klinik_hastalarini_getir(db: Session, klinik_id: int) -> List[Patient]:
     Kliniğe ait hastaları randevu sayıları ile birlikte listeler.
     Multi-tenant izolasyonu: Sadece belirtilen klinik_id'ye ait hastalar döner.
     """
-    hastalar = db.query(Patient).filter(Patient.clinic_id == klinik_id).order_by(Patient.id.desc()).all()
+from sqlalchemy import or_
+
+def klinik_hastalarini_getir(
+    db: Session, klinik_id: int, search: Optional[str] = None, skip: int = 0, limit: int = 50
+) -> List[dict]:
+    """
+    Kliniğe ait hastaları listeler ve sunucu taraflı arama filtresini (search) uygular.
+    Arama first_name, last_name, ad-soyad birleşimi, telefon ve e-posta üzerinde normalize edilerek yapılır.
+    """
+    query = db.query(Patient).filter(Patient.clinic_id == klinik_id, Patient.is_archived == False)
+
+    if search and search.strip():
+        term = f"%{search.strip().lower()}%"
+        query = query.filter(
+            or_(
+                func.lower(Patient.first_name).like(term),
+                func.lower(Patient.last_name).like(term),
+                func.lower(Patient.first_name + " " + Patient.last_name).like(term),
+                func.lower(Patient.phone).like(term),
+                func.lower(Patient.email).like(term),
+            )
+        )
+
+    hastalar = query.order_by(Patient.id.desc()).offset(skip).limit(limit).all()
+
+    result = []
     for hasta in hastalar:
         sayi = (
             db.query(func.count(Appointment.id))
             .filter(Appointment.patient_id == hasta.id, Appointment.clinic_id == klinik_id)
             .scalar()
+            or 0
         )
-        setattr(hasta, "appointment_count", sayi or 0)
-    return hastalar
+        last_app = (
+            db.query(Appointment.start_datetime)
+            .filter(
+                Appointment.patient_id == hasta.id,
+                Appointment.clinic_id == klinik_id,
+                Appointment.status == AppointmentStatus.COMPLETED,
+            )
+            .order_by(Appointment.start_datetime.desc())
+            .first()
+        )
+        next_app = (
+            db.query(Appointment.start_datetime)
+            .filter(
+                Appointment.patient_id == hasta.id,
+                Appointment.clinic_id == klinik_id,
+                Appointment.start_datetime >= datetime.now(timezone.utc),
+                Appointment.status.in_([AppointmentStatus.CONFIRMED, AppointmentStatus.PENDING]),
+            )
+            .order_by(Appointment.start_datetime.asc())
+            .first()
+        )
+
+        result.append({
+            "id": hasta.id,
+            "clinic_id": hasta.clinic_id,
+            "user_id": hasta.user_id,
+            "first_name": hasta.first_name,
+            "last_name": hasta.last_name,
+            "full_name": f"{hasta.first_name} {hasta.last_name}",
+            "phone": hasta.phone,
+            "email": hasta.email,
+            "patient_number": f"P-{hasta.id:04d}",
+            "appointment_count": sayi,
+            "last_visit": last_app[0] if last_app else None,
+            "next_appointment": next_app[0] if next_app else None,
+            "created_at": hasta.created_at,
+            "is_archived": hasta.is_archived,
+        })
+    return result
+
 
 
 def klinik_getir(db: Session, klinik_id: int) -> Clinic:

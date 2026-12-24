@@ -296,46 +296,51 @@ def seed_rich_demo_data(db: Session) -> None:
 
     db.flush()
 
-    # 8. 14 Günlük Randevu Geçmişi ve Gelecek Randevular (~35 Randevu)
-    # Deterministik offset mantığı
+    # 8. 14 Günlük Randevu Geçmişi ve Gelecek Randevular + BUGÜNÜN 10 HASTALIK CANLI RANDVEULARI
     app_schedule = [
-        # (patient_idx, doctor_idx, service_idx, day_offset, hour, minute, status, notes)
-        (0, 0, 0, -7, 10, 0, AppointmentStatus.COMPLETED, "Genel muayene tamamlandı."),
-        (0, 0, 1, -7, 10, 30, AppointmentStatus.COMPLETED, "Diş taşı temizliği yapıldı."),
-        (1, 0, 2, -6, 11, 0, AppointmentStatus.COMPLETED, "Sağ üst azı dişine dolgu yapıldı."),
-        (2, 1, 3, -5, 14, 0, AppointmentStatus.COMPLETED, "Kanal tedavisi 1. seans tamamlandı."),
-        (3, 2, 4, -4, 15, 0, AppointmentStatus.COMPLETED, "Cerrahi çekim sorunsuz gerçekleştirildi."),
-        (4, 0, 5, -3, 9, 30, AppointmentStatus.COMPLETED, "Panoramik film çekildi."),
-        (5, 0, 0, -2, 10, 0, AppointmentStatus.COMPLETED, "Kontrol muayenesi."),
-        (6, 1, 3, -2, 11, 0, AppointmentStatus.COMPLETED, "Kanal dolgusu bitirildi."),
-        (7, 2, 6, -1, 14, 0, AppointmentStatus.COMPLETED, "İmplant cerrahisi başarıyla uygulandı."),
-        (8, 0, 2, -1, 16, 0, AppointmentStatus.NO_SHOW, "Hasta randevuya gelmedi."),
-        (9, 0, 0, 0, 9, 0, AppointmentStatus.ARRIVED, "Bugünkü sabah muayenesi - Resepsiyona geldi."),
-        (10, 1, 0, 0, 10, 0, AppointmentStatus.WAITING, "Endodonti değerlendirmesi - Bekleme salonunda."),
-        (11, 2, 6, 0, 11, 30, AppointmentStatus.IN_TREATMENT, "İmplant dikiş kontrolü - Koltuk 1'de işlemde."),
-        (12, 0, 1, 0, 14, 0, AppointmentStatus.CONFIRMED, "Temizlik randevusu."),
-        (13, 0, 2, 1, 10, 0, AppointmentStatus.CONFIRMED, "Yarınki dolgu randevusu."),
-        (14, 1, 3, 1, 11, 0, AppointmentStatus.CONFIRMED, "Kanal pansumanı."),
-        (0, 2, 7, 2, 14, 0, AppointmentStatus.CONFIRMED, "Zirkonyum provası."),
-        (1, 0, 0, 3, 9, 30, AppointmentStatus.CONFIRMED, "Rutin kontrol."),
-        (2, 1, 3, 4, 10, 30, AppointmentStatus.CONFIRMED, "Kanal tedavisi devamı."),
-        (3, 2, 4, 5, 15, 0, AppointmentStatus.CANCELLED, "Hasta talebiyle iptal edildi."),
-        (4, 0, 2, 6, 11, 0, AppointmentStatus.CONFIRMED, "Estetik dolgu."),
-        (5, 0, 1, 7, 14, 0, AppointmentStatus.CONFIRMED, "Diş eti bakımı."),
+        # Geçmiş Randevular
+        (0, 0, 0, None, -7, 10, 0, AppointmentStatus.COMPLETED, "Genel muayene tamamlandı."),
+        (0, 0, 1, None, -7, 10, 30, AppointmentStatus.COMPLETED, "Diş taşı temizliği yapıldı."),
+        (1, 0, 2, None, -6, 11, 0, AppointmentStatus.COMPLETED, "Sağ üst azı dişine dolgu yapıldı."),
+        (2, 1, 3, None, -5, 14, 0, AppointmentStatus.COMPLETED, "Kanal tedavisi 1. seans tamamlandı."),
+        (3, 2, 4, None, -4, 15, 0, AppointmentStatus.COMPLETED, "Cerrahi çekim sorunsuz gerçekleştirildi."),
+        (4, 0, 5, None, -3, 9, 30, AppointmentStatus.COMPLETED, "Panoramik film çekildi."),
+        (5, 0, 0, None, -2, 10, 0, AppointmentStatus.COMPLETED, "Kontrol muayenesi."),
+        (6, 1, 3, None, -2, 11, 0, AppointmentStatus.COMPLETED, "Kanal dolgusu bitirildi."),
+        (7, 2, 6, None, -1, 14, 0, AppointmentStatus.COMPLETED, "İmplant cerrahisi başarıyla uygulandı."),
+        (8, 0, 2, None, -1, 16, 0, AppointmentStatus.CANCELLED, "Hasta talebiyle iptal edildi."),
+
+        # BUGÜNÜN 10 GERÇEKÇİ OPERASYONEL RANDEVUSU (10 Patient Appointments for Today)
+        (0, 0, 0, 0, 0, 9, 0, AppointmentStatus.COMPLETED, "Sabah ilk muayene - Tamamlandı."),
+        (1, 1, 1, 1, 0, 9, 45, AppointmentStatus.COMPLETED, "Detertraj - Tamamlandı."),
+        (2, 0, 2, 0, 0, 10, 30, AppointmentStatus.IN_TREATMENT, "Kompozit Dolgu - Koltuk 1'de işlemde."),
+        (3, 1, 3, 1, 0, 11, 15, AppointmentStatus.WAITING, "Kanal Tedavisi - Koltuk 2'ye atanmış beklemede."),
+        (4, 2, 4, None, 0, 13, 0, AppointmentStatus.WAITING, "Cerrahi Çekim - Bekleme salonunda."),
+        (5, 0, 0, None, 0, 13, 45, AppointmentStatus.ARRIVED, "Genel Değerlendirme - Resepsiyonda geldi."),
+        (6, 1, 1, None, 0, 14, 30, AppointmentStatus.ARRIVED, "Diş Taşı Temizliği - Resepsiyonda geldi."),
+        (7, 2, 6, 2, 0, 15, 15, AppointmentStatus.CONFIRMED, "İmplant Kontrolü - Onaylı."),
+        (8, 0, 3, None, 0, 16, 0, AppointmentStatus.CONFIRMED, "Kanal Değerlendirmesi - Onaylı."),
+        (9, 1, 5, None, 0, 16, 45, AppointmentStatus.NO_SHOW, "Röntgen Çekimi - Gelmedi."),
+
+        # Gelecek Günler
+        (10, 0, 2, None, 1, 10, 0, AppointmentStatus.CONFIRMED, "Yarınki dolgu randevusu."),
+        (11, 1, 3, None, 1, 11, 0, AppointmentStatus.CONFIRMED, "Kanal pansumanı."),
+        (12, 2, 7, None, 2, 14, 0, AppointmentStatus.CONFIRMED, "Zirkonyum provası."),
+        (13, 0, 0, None, 3, 9, 30, AppointmentStatus.CONFIRMED, "Rutin kontrol."),
+        (14, 1, 3, None, 4, 10, 30, AppointmentStatus.CONFIRMED, "Kanal tedavisi devamı."),
     ]
 
     created_appointments = []
-    for p_idx, d_idx, s_idx, day_off, hr, mn, app_stat, app_notes in app_schedule:
-        target_day = base_date + timedelta(days=day_off)
-        # Hafta sonuna gelirse Pazartesiye kaydır
-        if target_day.weekday() >= 5:
-            target_day += timedelta(days=(7 - target_day.weekday()))
+    in_treatment_app = None
 
+    for p_idx, d_idx, s_idx, r_idx, day_off, hr, mn, app_stat, app_notes in app_schedule:
+        target_day = base_date + timedelta(days=day_off)
         start_dt = datetime.combine(target_day, time(hr, mn)).replace(tzinfo=timezone.utc)
         srv = services[s_idx]
         end_dt = start_dt + timedelta(minutes=srv.duration_minutes)
         doc = doctors[d_idx]
         pat = patients[p_idx]
+        room_obj = treatment_rooms[r_idx] if r_idx is not None else None
 
         existing_app = (
             db.query(Appointment)
@@ -348,19 +353,36 @@ def seed_rich_demo_data(db: Session) -> None:
         )
 
         if not existing_app:
+            arrived_t = start_dt - timedelta(minutes=15) if app_stat in (AppointmentStatus.ARRIVED, AppointmentStatus.WAITING, AppointmentStatus.IN_TREATMENT, AppointmentStatus.COMPLETED) else None
+            waiting_t = start_dt - timedelta(minutes=10) if app_stat in (AppointmentStatus.WAITING, AppointmentStatus.IN_TREATMENT, AppointmentStatus.COMPLETED) else None
+            treatment_t = start_dt if app_stat in (AppointmentStatus.IN_TREATMENT, AppointmentStatus.COMPLETED) else None
+            completed_t = end_dt if app_stat == AppointmentStatus.COMPLETED else None
+
             app_obj = Appointment(
                 clinic_id=clinic.id,
                 doctor_id=doc.id,
                 patient_id=pat.id,
                 service_id=srv.id,
+                treatment_room_id=room_obj.id if room_obj else None,
                 start_datetime=start_dt,
                 end_datetime=end_dt,
                 status=app_stat,
                 notes=app_notes,
+                arrived_at=arrived_t,
+                waiting_started_at=waiting_t,
+                treatment_started_at=treatment_t,
+                completed_at=completed_t,
             )
             db.add(app_obj)
             db.flush()
             created_appointments.append(app_obj)
+            if app_stat == AppointmentStatus.IN_TREATMENT:
+                in_treatment_app = app_obj
+        else:
+            created_appointments.append(existing_app)
+            if existing_app.status == AppointmentStatus.IN_TREATMENT:
+                in_treatment_app = existing_app
+
 
     # 8.1. Patient Intakes (Anamnez Formları)
     for idx, (email, fn, ln, phone, dob, alg, sp_cond, meds) in enumerate(patients_data):
@@ -616,13 +638,14 @@ def seed_rich_demo_data(db: Session) -> None:
             )
         )
 
-    # 16. Phase 14 Data: Dental Laboratuvarlar (DentalLabs)
+    # 16. Dental Laboratuvarlar (3 Labs: Anka, Nova, Prime - 1 Inactive)
     lab_seeds = [
-        ("DentArt Protez & Zirkonyum Lab", "Murat Usta", "02125551234", "info@dentartlab.com", "Kadıköy / İstanbul"),
-        ("ProEstetik Dental Laboratuvarı", "Ahmet Bey", "02164449876", "siparis@proestetiklab.com", "Ataşehir / İstanbul"),
+        ("Anka Dental Lab", "Murat Usta", "02125551234", "info@ankadent.com", "Kadıköy / İstanbul", True),
+        ("Nova Dental Laboratory", "Ahmet Bey", "02164449876", "siparis@novadental.com", "Ataşehir / İstanbul", True),
+        ("Prime Prosthetic Lab", "Mehmet Bey", "02123334455", "contact@primelab.com", "Şişli / İstanbul", False),
     ]
     db_labs = []
-    for l_name, l_contact, l_phone, l_email, l_addr in lab_seeds:
+    for l_name, l_contact, l_phone, l_email, l_addr, l_act in lab_seeds:
         ex_l = db.query(DentalLab).filter(DentalLab.clinic_id == clinic.id, DentalLab.name == l_name).first()
         if not ex_l:
             ex_l = DentalLab(
@@ -632,11 +655,12 @@ def seed_rich_demo_data(db: Session) -> None:
                 phone=l_phone,
                 email=l_email,
                 address=l_addr,
-                is_active=True,
+                is_active=l_act,
             )
             db.add(ex_l)
             db.flush()
         db_labs.append(ex_l)
+
 
     # 17. Phase 14 Data: Laboratuvar İşleri (LabJobs with state machine & derived overdue test)
     ex_lj = db.query(LabJob).filter(LabJob.clinic_id == clinic.id).first()
@@ -770,36 +794,36 @@ def seed_rich_demo_data(db: Session) -> None:
         )
 
     # 20. Phase 16 Data: Envanter & Sterilizasyon (Inventory & Sterilization)
-    ex_item = db.query(InventoryItem).filter(InventoryItem.clinic_id == clinic.id).first()
-    if not ex_item:
-        today_d = date.today()
+    today_d = date.today()
 
-        # A) 20 Realistic Inventory Items
-        items_data = [
-            {"name": "Ultracain DS Forte Anestezi 1/100.000", "sku": "ANEST-01", "category": InventoryCategory.ANESTHETIC, "unit": InventoryUnit.CARTRIDGE, "min": 50.0, "stock": 120.0, "lot": True, "exp": True},
-            {"name": "Jetocain Ampul 2ml", "sku": "ANEST-02", "category": InventoryCategory.ANESTHETIC, "unit": InventoryUnit.CARTRIDGE, "min": 30.0, "stock": 5.0, "lot": True, "exp": True}, # Low stock
-            {"name": "Filtek Z250 Kompozit A2 Şırınga 4g", "sku": "COMP-A2", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 10.0, "stock": 18.0, "lot": True, "exp": True},
-            {"name": "Filtek Z250 Kompozit A3 Şırınga 4g", "sku": "COMP-A3", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 10.0, "stock": 4.0, "lot": True, "exp": True}, # Low stock
-            {"name": "Gradia Direct Posterior A2", "sku": "COMP-A2P", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 5.0, "stock": 0.0, "lot": True, "exp": True}, # Out of stock
-            {"name": "Single Bond Universal Adhezif 5ml", "sku": "BOND-01", "category": InventoryCategory.BONDING, "unit": InventoryUnit.BOTTLE, "min": 3.0, "stock": 6.0, "lot": True, "exp": True},
-            {"name": "Kavitan Pro Cam İyonomer Yapıştırma Simanı", "sku": "CEM-01", "category": InventoryCategory.CEMENT, "unit": InventoryUnit.BOX, "min": 2.0, "stock": 5.0, "lot": True, "exp": True},
-            {"name": "RelyX U200 Otomix Rezin Siman A2 8.5g", "sku": "CEM-02", "category": InventoryCategory.CEMENT, "unit": InventoryUnit.SYRINGE, "min": 2.0, "stock": 3.0, "lot": True, "exp": True},
-            {"name": "Implance 4.2x11.5mm Düz Abutment", "sku": "IMP-4211", "category": InventoryCategory.IMPLANT_COMPONENT, "unit": InventoryUnit.PIECE, "min": 5.0, "stock": 12.0, "lot": True, "exp": False},
-            {"name": "Implance İyileşme Başlığı (Healing Abutment) 4.2x4mm", "sku": "IMP-HEAL42", "category": InventoryCategory.IMPLANT_COMPONENT, "unit": InventoryUnit.PIECE, "min": 5.0, "stock": 10.0, "lot": True, "exp": False},
-            {"name": "K-File Endo Eğesi #25 25mm", "sku": "ENDO-K25", "category": InventoryCategory.ENDODONTIC, "unit": InventoryUnit.PACK, "min": 8.0, "stock": 15.0, "lot": False, "exp": False},
-            {"name": "Gutta Percha Konu #25 0.04 Taper", "sku": "ENDO-GP25", "category": InventoryCategory.ENDODONTIC, "unit": InventoryUnit.BOX, "min": 5.0, "stock": 10.0, "lot": True, "exp": True},
-            {"name": "Hasta Önlüğü Mavi (500'lük)", "sku": "DISP-BIB", "category": InventoryCategory.DISPOSABLE, "unit": InventoryUnit.PACK, "min": 2.0, "stock": 4.0, "lot": False, "exp": False},
-            {"name": "Tek Kullanımlık Plastik Bardak (1000'lik)", "sku": "DISP-CUP", "category": InventoryCategory.DISPOSABLE, "unit": InventoryUnit.PACK, "min": 1.0, "stock": 3.0, "lot": False, "exp": False},
-            {"name": "Nitril Muayene Eldiveni M Beden (100'lük)", "sku": "PPE-GLV-M", "category": InventoryCategory.PPE, "unit": InventoryUnit.BOX, "min": 10.0, "stock": 25.0, "lot": True, "exp": True},
-            {"name": "FFP2 Tıbbi Maske (50'lik)", "sku": "PPE-MSK", "category": InventoryCategory.PPE, "unit": InventoryUnit.BOX, "min": 5.0, "stock": 12.0, "lot": False, "exp": False},
-            {"name": "Zhermack Alginat Ölçü Maddesi 453g", "sku": "IMP-ALG", "category": InventoryCategory.IMPRESSION_MATERIAL, "unit": InventoryUnit.PACK, "min": 4.0, "stock": 8.0, "lot": True, "exp": True},
-            {"name": "Detertraj Profilaksi Pastası Nane Aromalı 250g", "sku": "PROPHY-PST", "category": InventoryCategory.PROPHY, "unit": InventoryUnit.BOTTLE, "min": 2.0, "stock": 4.0, "lot": True, "exp": True},
-            {"name": "Cerrahi İpek Sütür 3-0 75cm (36'lık)", "sku": "SURG-SUT30", "category": InventoryCategory.SURGICAL, "unit": InventoryUnit.BOX, "min": 3.0, "stock": 7.0, "lot": True, "exp": True},
-            {"name": "Steril Gazlı Bez 7.5x7.5cm (100'lük)", "sku": "SURG-GAZ", "category": InventoryCategory.SURGICAL, "unit": InventoryUnit.PACK, "min": 5.0, "stock": 15.0, "lot": True, "exp": True},
-        ]
+    # A) 20 Realistic Inventory Items
+    items_data = [
+        {"name": "Ultracain DS Forte Anestezi 1/100.000", "sku": "ANEST-01", "category": InventoryCategory.ANESTHETIC, "unit": InventoryUnit.CARTRIDGE, "min": 50.0, "stock": 120.0, "lot": True, "exp": True},
+        {"name": "Jetocain Ampul 2ml", "sku": "ANEST-02", "category": InventoryCategory.ANESTHETIC, "unit": InventoryUnit.CARTRIDGE, "min": 30.0, "stock": 5.0, "lot": True, "exp": True}, # Low stock
+        {"name": "Filtek Z250 Kompozit A2 Şırınga 4g", "sku": "COMP-A2", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 10.0, "stock": 18.0, "lot": True, "exp": True},
+        {"name": "Filtek Z250 Kompozit A3 Şırınga 4g", "sku": "COMP-A3", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 10.0, "stock": 4.0, "lot": True, "exp": True}, # Low stock
+        {"name": "Gradia Direct Posterior A2", "sku": "COMP-A2P", "category": InventoryCategory.COMPOSITE, "unit": InventoryUnit.SYRINGE, "min": 5.0, "stock": 0.0, "lot": True, "exp": True}, # Out of stock
+        {"name": "Single Bond Universal Adhezif 5ml", "sku": "BOND-01", "category": InventoryCategory.BONDING, "unit": InventoryUnit.BOTTLE, "min": 3.0, "stock": 6.0, "lot": True, "exp": True},
+        {"name": "Kavitan Pro Cam İyonomer Yapıştırma Simanı", "sku": "CEM-01", "category": InventoryCategory.CEMENT, "unit": InventoryUnit.BOX, "min": 2.0, "stock": 5.0, "lot": True, "exp": True},
+        {"name": "RelyX U200 Otomix Rezin Siman A2 8.5g", "sku": "CEM-02", "category": InventoryCategory.CEMENT, "unit": InventoryUnit.SYRINGE, "min": 2.0, "stock": 3.0, "lot": True, "exp": True},
+        {"name": "Implance 4.2x11.5mm Düz Abutment", "sku": "IMP-4211", "category": InventoryCategory.IMPLANT_COMPONENT, "unit": InventoryUnit.PIECE, "min": 5.0, "stock": 12.0, "lot": True, "exp": False},
+        {"name": "Implance İyileşme Başlığı (Healing Abutment) 4.2x4mm", "sku": "IMP-HEAL42", "category": InventoryCategory.IMPLANT_COMPONENT, "unit": InventoryUnit.PIECE, "min": 5.0, "stock": 10.0, "lot": True, "exp": False},
+        {"name": "K-File Endo Eğesi #25 25mm", "sku": "ENDO-K25", "category": InventoryCategory.ENDODONTIC, "unit": InventoryUnit.PACK, "min": 8.0, "stock": 15.0, "lot": False, "exp": False},
+        {"name": "Gutta Percha Konu #25 0.04 Taper", "sku": "ENDO-GP25", "category": InventoryCategory.ENDODONTIC, "unit": InventoryUnit.BOX, "min": 5.0, "stock": 10.0, "lot": True, "exp": True},
+        {"name": "Hasta Önlüğü Mavi (500'lük)", "sku": "DISP-BIB", "category": InventoryCategory.DISPOSABLE, "unit": InventoryUnit.PACK, "min": 2.0, "stock": 4.0, "lot": False, "exp": False},
+        {"name": "Tek Kullanımlık Plastik Bardak (1000'lik)", "sku": "DISP-CUP", "category": InventoryCategory.DISPOSABLE, "unit": InventoryUnit.PACK, "min": 1.0, "stock": 3.0, "lot": False, "exp": False},
+        {"name": "Nitril Muayene Eldiveni M Beden (100'lük)", "sku": "PPE-GLV-M", "category": InventoryCategory.PPE, "unit": InventoryUnit.BOX, "min": 10.0, "stock": 25.0, "lot": True, "exp": True},
+        {"name": "FFP2 Tıbbi Maske (50'lik)", "sku": "PPE-MSK", "category": InventoryCategory.PPE, "unit": InventoryUnit.BOX, "min": 5.0, "stock": 12.0, "lot": False, "exp": False},
+        {"name": "Zhermack Alginat Ölçü Maddesi 453g", "sku": "IMP-ALG", "category": InventoryCategory.IMPRESSION_MATERIAL, "unit": InventoryUnit.PACK, "min": 4.0, "stock": 8.0, "lot": True, "exp": True},
+        {"name": "Detertraj Profilaksi Pastası Nane Aromalı 250g", "sku": "PROPHY-PST", "category": InventoryCategory.PROPHY, "unit": InventoryUnit.BOTTLE, "min": 2.0, "stock": 4.0, "lot": True, "exp": True},
+        {"name": "Cerrahi İpek Sütür 3-0 75cm (36'lık)", "sku": "SURG-SUT30", "category": InventoryCategory.SURGICAL, "unit": InventoryUnit.BOX, "min": 3.0, "stock": 7.0, "lot": True, "exp": True},
+        {"name": "Steril Gazlı Bez 7.5x7.5cm (100'lük)", "sku": "SURG-GAZ", "category": InventoryCategory.SURGICAL, "unit": InventoryUnit.PACK, "min": 5.0, "stock": 15.0, "lot": True, "exp": True},
+    ]
 
-        created_items = {}
-        for d in items_data:
+    created_items = {}
+    for d in items_data:
+        item = db.query(InventoryItem).filter(InventoryItem.clinic_id == clinic.id, InventoryItem.sku == d["sku"]).first()
+        if not item:
             item = InventoryItem(
                 clinic_id=clinic.id,
                 name=d["name"],
@@ -814,12 +838,12 @@ def seed_rich_demo_data(db: Session) -> None:
             )
             db.add(item)
             db.flush()
-            created_items[d["sku"]] = item
+        created_items[d["sku"]] = item
 
-        # B) Inventory Lots
-        # Expired Lot
-        ultracain = created_items["ANEST-01"]
-
+    # B) Inventory Lots
+    ultracain = created_items["ANEST-01"]
+    lot_exp = db.query(InventoryLot).filter(InventoryLot.clinic_id == clinic.id, InventoryLot.inventory_item_id == ultracain.id, InventoryLot.lot_number == "LOT-2024-EXP").first()
+    if not lot_exp:
         lot_exp = InventoryLot(
             clinic_id=clinic.id,
             inventory_item_id=ultracain.id,
@@ -832,7 +856,8 @@ def seed_rich_demo_data(db: Session) -> None:
         )
         db.add(lot_exp)
 
-        # Expiring Soon Lots (Within 30 Days)
+    lot_soon1 = db.query(InventoryLot).filter(InventoryLot.clinic_id == clinic.id, InventoryLot.inventory_item_id == ultracain.id, InventoryLot.lot_number == "LOT-2026-SOON1").first()
+    if not lot_soon1:
         lot_soon1 = InventoryLot(
             clinic_id=clinic.id,
             inventory_item_id=ultracain.id,
@@ -844,6 +869,8 @@ def seed_rich_demo_data(db: Session) -> None:
         )
         db.add(lot_soon1)
 
+    lot_normal1 = db.query(InventoryLot).filter(InventoryLot.clinic_id == clinic.id, InventoryLot.inventory_item_id == ultracain.id, InventoryLot.lot_number == "LOT-2026-NORM1").first()
+    if not lot_normal1:
         lot_normal1 = InventoryLot(
             clinic_id=clinic.id,
             inventory_item_id=ultracain.id,
@@ -855,7 +882,9 @@ def seed_rich_demo_data(db: Session) -> None:
         )
         db.add(lot_normal1)
 
-        filtek_a2 = created_items["COMP-A2"]
+    filtek_a2 = created_items["COMP-A2"]
+    lot_comp_a2 = db.query(InventoryLot).filter(InventoryLot.clinic_id == clinic.id, InventoryLot.inventory_item_id == filtek_a2.id, InventoryLot.lot_number == "LOT-C22-A2").first()
+    if not lot_comp_a2:
         lot_comp_a2 = InventoryLot(
             clinic_id=clinic.id,
             inventory_item_id=filtek_a2.id,
@@ -866,9 +895,11 @@ def seed_rich_demo_data(db: Session) -> None:
             is_active=True,
         )
         db.add(lot_comp_a2)
-        db.flush()
+    db.flush()
 
-        # C) Stock Movements
+    # C) Stock Movements
+    ex_sm1 = db.query(StockMovement).filter(StockMovement.clinic_id == clinic.id, StockMovement.inventory_item_id == ultracain.id).first()
+    if not ex_sm1 and lot_normal1:
         sm1 = StockMovement(
             clinic_id=clinic.id,
             inventory_item_id=ultracain.id,
@@ -880,6 +911,8 @@ def seed_rich_demo_data(db: Session) -> None:
         )
         db.add(sm1)
 
+    ex_sm2 = db.query(StockMovement).filter(StockMovement.clinic_id == clinic.id, StockMovement.inventory_item_id == filtek_a2.id).first()
+    if not ex_sm2 and lot_comp_a2:
         sm2 = StockMovement(
             clinic_id=clinic.id,
             inventory_item_id=filtek_a2.id,
@@ -891,35 +924,40 @@ def seed_rich_demo_data(db: Session) -> None:
             created_by_user_id=doc1.user_id,
         )
         db.add(sm2)
-        db.flush()
+    db.flush()
 
-        # D) Procedure Material Usage
-        if created_appointments:
-            pmu = ProcedureMaterialUsage(
-                clinic_id=clinic.id,
-                patient_id=patients[0].id,
-                appointment_id=created_appointments[0].id,
-                inventory_item_id=filtek_a2.id,
-                lot_id=lot_comp_a2.id,
-                quantity=2.0,
-                recorded_by_user_id=doc1.user_id,
-            )
-            db.add(pmu)
+    # D) Procedure Material Usage
+    ex_pmu = db.query(ProcedureMaterialUsage).filter(ProcedureMaterialUsage.clinic_id == clinic.id).first()
+    if not ex_pmu and created_appointments and lot_comp_a2:
+        pmu = ProcedureMaterialUsage(
+            clinic_id=clinic.id,
+            patient_id=patients[0].id,
+            appointment_id=created_appointments[0].id,
+            inventory_item_id=filtek_a2.id,
+            lot_id=lot_comp_a2.id,
+            quantity=2.0,
+            recorded_by_user_id=doc1.user_id,
+        )
+        db.add(pmu)
 
-        # E) Instrument Sets (8 Realistic Sets across states)
-        set_data = [
-            {"name": "Muayene Seti 01", "code": "MUAYENE-01", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
-            {"name": "Muayene Seti 02", "code": "MUAYENE-02", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
-            {"name": "Cerrahi İmplant Seti 01", "code": "SURG-01", "type": "Cerrahi", "status": InstrumentSetStatus.IN_USE},
-            {"name": "Endodonti Kök Kanal Seti 01", "code": "ENDO-SET01", "type": "Endodonti", "status": InstrumentSetStatus.USED_DIRTY},
-            {"name": "Periodontoloji Detertraj Seti 01", "code": "PERIO-01", "type": "Periodontoloji", "status": InstrumentSetStatus.AWAITING_STERILIZATION},
-            {"name": "Cerrahi İmplant Seti 02", "code": "SURG-02", "type": "Cerrahi", "status": InstrumentSetStatus.STERILIZING},
-            {"name": "Restoratif Dolgu Seti 01", "code": "REST-01", "type": "Restoratif", "status": InstrumentSetStatus.STERILE_READY},
-            {"name": "Muayene Seti 03 (Hasarlı)", "code": "MUAYENE-03", "type": "Muayene", "status": InstrumentSetStatus.OUT_OF_SERVICE},
-        ]
+    # E) Instrument Sets (10 Realistic Sets across all required states)
+    set_data = [
+        {"name": "Muayene Seti 01", "code": "MUAYENE-01", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
+        {"name": "Muayene Seti 02", "code": "MUAYENE-02", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
+        {"name": "Muayene Seti 03", "code": "MUAYENE-03", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
+        {"name": "Muayene Seti 04", "code": "MUAYENE-04", "type": "Muayene", "status": InstrumentSetStatus.STERILE_READY},
+        {"name": "Endodonti Seti 01", "code": "ENDO-01", "type": "Endodonti", "status": InstrumentSetStatus.IN_USE},
+        {"name": "Endodonti Seti 02", "code": "ENDO-02", "type": "Endodonti", "status": InstrumentSetStatus.USED_DIRTY},
+        {"name": "Cerrahi Set 01", "code": "SURG-01", "type": "Cerrahi", "status": InstrumentSetStatus.USED_DIRTY},
+        {"name": "Cerrahi Set 02", "code": "SURG-02", "type": "Cerrahi", "status": InstrumentSetStatus.STERILIZING},
+        {"name": "Periodontoloji Seti 01", "code": "PERIO-01", "type": "Periodontoloji", "status": InstrumentSetStatus.AWAITING_STERILIZATION},
+        {"name": "Protetik Set 01 (Hasarlı)", "code": "PROS-01", "type": "Protetik", "status": InstrumentSetStatus.OUT_OF_SERVICE},
+    ]
 
-        created_sets = {}
-        for s in set_data:
+    created_sets = {}
+    for s in set_data:
+        iset = db.query(InstrumentSet).filter(InstrumentSet.clinic_id == clinic.id, InstrumentSet.code == s["code"]).first()
+        if not iset:
             iset = InstrumentSet(
                 clinic_id=clinic.id,
                 name=s["name"],
@@ -930,9 +968,12 @@ def seed_rich_demo_data(db: Session) -> None:
             )
             db.add(iset)
             db.flush()
-            created_sets[s["code"]] = iset
+        created_sets[s["code"]] = iset
 
-        # F) Sterilization Cycles (Completed & Failed)
+    # F) Sterilization Cycles (Completed, Running, Failed)
+    # 1. COMPLETED cycle
+    cycle_comp = db.query(SterilizationCycle).filter(SterilizationCycle.clinic_id == clinic.id, SterilizationCycle.cycle_code == "CYC-2026-089").first()
+    if not cycle_comp:
         cycle_comp = SterilizationCycle(
             clinic_id=clinic.id,
             cycle_code="CYC-2026-089",
@@ -946,14 +987,27 @@ def seed_rich_demo_data(db: Session) -> None:
         )
         db.add(cycle_comp)
         db.flush()
+        db.add(SterilizationCycleItem(clinic_id=clinic.id, sterilization_cycle_id=cycle_comp.id, instrument_set_id=created_sets["MUAYENE-01"].id))
 
-        ci1 = SterilizationCycleItem(
+    # 2. RUNNING cycle
+    cycle_run = db.query(SterilizationCycle).filter(SterilizationCycle.clinic_id == clinic.id, SterilizationCycle.cycle_code == "CYC-2026-090").first()
+    if not cycle_run:
+        cycle_run = SterilizationCycle(
             clinic_id=clinic.id,
-            sterilization_cycle_id=cycle_comp.id,
-            instrument_set_id=created_sets["MUAYENE-01"].id,
+            cycle_code="CYC-2026-090",
+            device_name="Autoclave Tuttnauer 3870E",
+            started_at=datetime.now() - timedelta(minutes=20),
+            status=SterilizationCycleStatus.RUNNING,
+            created_by_user_id=staff1_user.id,
+            notes="134°C Sterilizasyon İşlemi Devam Ediyor.",
         )
-        db.add(ci1)
+        db.add(cycle_run)
+        db.flush()
+        db.add(SterilizationCycleItem(clinic_id=clinic.id, sterilization_cycle_id=cycle_run.id, instrument_set_id=created_sets["SURG-02"].id))
 
+    # 3. FAILED historical cycle
+    cycle_fail = db.query(SterilizationCycle).filter(SterilizationCycle.clinic_id == clinic.id, SterilizationCycle.cycle_code == "CYC-2026-088").first()
+    if not cycle_fail:
         cycle_fail = SterilizationCycle(
             clinic_id=clinic.id,
             cycle_code="CYC-2026-088",
@@ -967,27 +1021,25 @@ def seed_rich_demo_data(db: Session) -> None:
         )
         db.add(cycle_fail)
         db.flush()
+        db.add(SterilizationCycleItem(clinic_id=clinic.id, sterilization_cycle_id=cycle_fail.id, instrument_set_id=created_sets["PERIO-01"].id))
 
-        ci2 = SterilizationCycleItem(
+    # G) Patient-linked Instrument Set Usage
+    ex_isu = db.query(InstrumentSetUsage).filter(InstrumentSetUsage.clinic_id == clinic.id).first()
+    if not ex_isu and created_sets.get("ENDO-01"):
+        target_app = in_treatment_app or (created_appointments[2] if len(created_appointments) > 2 else created_appointments[0])
+        isu = InstrumentSetUsage(
             clinic_id=clinic.id,
-            sterilization_cycle_id=cycle_fail.id,
-            instrument_set_id=created_sets["PERIO-01"].id,
+            instrument_set_id=created_sets["ENDO-01"].id,
+            patient_id=target_app.patient_id,
+            appointment_id=target_app.id,
+            used_by_doctor_id=target_app.doctor_id,
+            started_at=datetime.now(timezone.utc) - timedelta(minutes=15),
+            created_by_user_id=doc1.user_id,
         )
-        db.add(ci2)
-
-        # G) Patient-linked Instrument Set Usage
-        if created_appointments:
-            isu = InstrumentSetUsage(
-                clinic_id=clinic.id,
-                instrument_set_id=created_sets["SURG-01"].id,
-                patient_id=patients[0].id,
-                appointment_id=created_appointments[0].id,
-                used_by_doctor_id=doc1.id,
-                started_at=datetime.now() - timedelta(minutes=30),
-                created_by_user_id=doc1.user_id,
-            )
-            db.add(isu)
+        db.add(isu)
 
     db.commit()
     print("--- Zengin Demo Veri Yüklemesi Tamamlandı! ---")
+
+
 

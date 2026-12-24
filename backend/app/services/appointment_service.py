@@ -458,3 +458,77 @@ def klinik_randevularini_getir(
         query = query.filter(Appointment.status == status)
 
     return query.order_by(Appointment.start_datetime.desc()).all()
+
+
+def get_calendar_events(
+    db: Session,
+    clinic_id: int,
+    start_dt: datetime,
+    end_dt: datetime,
+    doctor_id: Optional[int] = None,
+    service_id: Optional[int] = None,
+    room_id: Optional[int] = None,
+    status_filter: Optional[AppointmentStatus] = None,
+) -> List[dict]:
+    """
+    Range-bound takvim randevularını getirir.
+    Maksimum aralık 62 gün ile sınırlandırılmıştır.
+    """
+    if start_dt.tzinfo is None:
+        start_dt = start_dt.replace(tzinfo=timezone.utc)
+    if end_dt.tzinfo is None:
+        end_dt = end_dt.replace(tzinfo=timezone.utc)
+
+    if start_dt >= end_dt:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Başlangıç tarihi bitiş tarihinden önce olmalıdır.",
+        )
+
+    if (end_dt - start_dt).days > 62:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Takvim aralığı maksimum 62 gün olabilir.",
+        )
+
+    query = db.query(Appointment).filter(
+        Appointment.clinic_id == clinic_id,
+        Appointment.start_datetime >= start_dt,
+        Appointment.start_datetime <= end_dt,
+    )
+
+    if doctor_id:
+        query = query.filter(Appointment.doctor_id == doctor_id)
+    if service_id:
+        query = query.filter(Appointment.service_id == service_id)
+    if room_id:
+        query = query.filter(Appointment.treatment_room_id == room_id)
+    if status_filter:
+        query = query.filter(Appointment.status == status_filter)
+
+    appts = query.order_by(Appointment.start_datetime.asc()).all()
+
+    events = []
+    for app in appts:
+        p_name = f"{app.patient.first_name} {app.patient.last_name}" if app.patient else "Hasta"
+        d_name = f"Dr. {app.doctor.first_name} {app.doctor.last_name}" if app.doctor else "Doktor"
+        s_name = app.service.name if app.service else "Hizmet"
+        r_name = app.treatment_room.name if app.treatment_room else None
+
+        events.append({
+            "id": app.id,
+            "clinic_id": app.clinic_id,
+            "patient_id": app.patient_id,
+            "patient_name": p_name,
+            "doctor_id": app.doctor_id,
+            "doctor_name": d_name,
+            "service_id": app.service_id,
+            "service_name": s_name,
+            "room_id": app.treatment_room_id,
+            "room_name": r_name,
+            "start": app.start_datetime,
+            "end": app.end_datetime,
+            "status": app.status,
+        })
+    return events
+

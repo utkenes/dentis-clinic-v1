@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_kullaniciyi_getir
+from app.api.deps import mevcut_kullaniciyi_getir, get_user_clinic_id
 from app.models.user import User, UserRole
 from app.models.recall_task import RecallStatus
 from app.schemas.recall_task import (
@@ -26,12 +26,13 @@ def admin_recalls_listele(
     db: Session = Depends(veritabani_oturumu_al),
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya sadece ADMIN ve STAFF erişebilir.")
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     recalls = recall_service.list_recalls(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         doctor_id=doctor_id,
         patient_id=patient_id,
         status_filter=status_filter,
@@ -54,12 +55,13 @@ def admin_recall_durumu_guncelle(
     db: Session = Depends(veritabani_oturumu_al),
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     recall = recall_service.update_recall_status(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         recall_id=recall_id,
         input_data=input_data,
         actor_user=mevcut_kullanici,

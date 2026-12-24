@@ -25,9 +25,12 @@ import { DoctorPatientInstructionsTab } from './workspaceTabs/DoctorPatientInstr
 import { DoctorPatientLabJobsTab } from './workspaceTabs/DoctorPatientLabJobsTab';
 import { DoctorPatientRecallsTasksTab } from './workspaceTabs/DoctorPatientRecallsTasksTab';
 import { DoctorPatientMaterialsTab } from './workspaceTabs/DoctorPatientMaterialsTab';
+import { DoctorPatientOdontogramTab } from './workspaceTabs/DoctorPatientOdontogramTab';
+import { ClinicalWorkspaceModal } from '../patients/ClinicalWorkspaceModal';
 
 type ActiveTab =
   | 'overview'
+  | 'odontogram'
   | 'appointments'
   | 'prescriptions'
   | 'instructions'
@@ -60,6 +63,8 @@ export const DoctorPatientDetailPage: React.FC = () => {
   // Modals
   const [isDocModalOpen, setIsDocModalOpen] = useState(false);
   const [isAppModalOpen, setIsAppModalOpen] = useState(false);
+  const [isClinicalModalOpen, setIsClinicalModalOpen] = useState(false);
+
   const [selectedXRay, setSelectedXRay] = useState<ClinicalDocument | null>(null);
   const [xRayZoom, setXRayZoom] = useState(1);
   const [xRayRotation, setXRayRotation] = useState(0);
@@ -142,7 +147,9 @@ export const DoctorPatientDetailPage: React.FC = () => {
 
   const tabs: { id: ActiveTab; label: string }[] = [
     { id: 'overview', label: 'Genel Bakış' },
+    { id: 'odontogram', label: 'Odontogram & Bulgular' },
     { id: 'appointments', label: 'Randevular' },
+
     { id: 'prescriptions', label: 'Reçeteler' },
     { id: 'instructions', label: 'Bakım Talimatları' },
     { id: 'materials', label: 'Malzeme & Aletler' },
@@ -184,8 +191,15 @@ export const DoctorPatientDetailPage: React.FC = () => {
         {/* Quick Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           <button
+            onClick={() => setIsClinicalModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
+          >
+            <Activity className="w-4 h-4" />
+            <span>Klinik Dosya (Tam Yetkili Şema)</span>
+          </button>
+          <button
             onClick={() => setIsDocModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>+ Belge / Röntgen Ekle</span>
@@ -198,6 +212,7 @@ export const DoctorPatientDetailPage: React.FC = () => {
             <span>+ Hızlı Randevu</span>
           </button>
         </div>
+
       </div>
 
       {/* Prominent Medical Warning Alert (If any warnings exist) */}
@@ -318,7 +333,12 @@ export const DoctorPatientDetailPage: React.FC = () => {
             <div className="py-12 text-center text-gray-400 text-sm">Veriler lazy load ediliyor...</div>
           ) : (
             <>
+              {activeTab === 'odontogram' && (
+                <DoctorPatientOdontogramTab patientId={idNum} />
+              )}
+
               {activeTab === 'x_rays' && (
+
                 <div className="space-y-4">
                   <h3 className="font-bold text-gray-900 text-base">Röntgen / Dental Görüntüleme Galerisi</h3>
                   {(!tabData.x_rays || tabData.x_rays.length === 0) ? (
@@ -612,6 +632,16 @@ export const DoctorPatientDetailPage: React.FC = () => {
           }}
         />
       )}
+
+      {/* Clinical Workspace & Full Authority Odontogram Modal */}
+      {isClinicalModalOpen && overview && (
+        <ClinicalWorkspaceModal
+          patient={{ id: overview.id, first_name: overview.first_name, last_name: overview.last_name } as any}
+          isOpen={isClinicalModalOpen}
+          onClose={() => setIsClinicalModalOpen(false)}
+        />
+      )}
     </div>
   );
 };
+

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_kullaniciyi_getir
+from app.api.deps import mevcut_kullaniciyi_getir, get_user_clinic_id
 from app.models.user import User, UserRole
 from app.models.recall_task import TaskStatus
 from app.schemas.recall_task import (
@@ -28,12 +28,13 @@ def admin_tasks_listele(
     db: Session = Depends(veritabani_oturumu_al),
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya sadece ADMIN ve STAFF erişebilir.")
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     tasks = task_service.list_clinical_tasks(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         assigned_user_id=assigned_user_id,
         doctor_id=doctor_id,
         patient_id=patient_id,
@@ -56,12 +57,13 @@ def admin_task_olustur(
     db: Session = Depends(veritabani_oturumu_al),
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     task = task_service.create_clinical_task(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         input_data=input_data,
         actor_user=mevcut_kullanici,
     )
@@ -77,12 +79,13 @@ def admin_task_durumu_guncelle(
     db: Session = Depends(veritabani_oturumu_al),
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     task = task_service.update_clinical_task_status(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         task_id=task_id,
         input_data=input_data,
         actor_user=mevcut_kullanici,

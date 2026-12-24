@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Filter, AlertTriangle, FileText, ChevronRight } from 'lucide-react';
+import { Search, Filter, AlertTriangle, FileText, ChevronRight, Activity } from 'lucide-react';
 import { doctorPatientsApi } from '../../lib/api/doctorPatientsApi';
 import { DoctorPatientListItem } from '../../types';
+import { ClinicalWorkspaceModal } from '../patients/ClinicalWorkspaceModal';
 
 export const DoctorPatientsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -13,6 +14,8 @@ export const DoctorPatientsPage: React.FC = () => {
   const [q, setQ] = useState('');
   const [hasUpcoming, setHasUpcoming] = useState(false);
   const [page, setPage] = useState(1);
+  const [selectedClinicalPatient, setSelectedClinicalPatient] = useState<DoctorPatientListItem | null>(null);
+
 
   const fetchPatients = async () => {
     setLoading(true);
@@ -175,13 +178,22 @@ export const DoctorPatientsPage: React.FC = () => {
                     </td>
 
                     <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => navigate(`/doctor/patients/${patient.id}`)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors"
-                      >
-                        <span>Hastayı İncele</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => setSelectedClinicalPatient(patient)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+                        >
+                          <Activity className="w-3.5 h-3.5" />
+                          <span>Klinik Dosya</span>
+                        </button>
+                        <button
+                          onClick={() => navigate(`/doctor/patients/${patient.id}`)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors"
+                        >
+                          <span>Hastayı İncele</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -190,6 +202,19 @@ export const DoctorPatientsPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Clinical Workspace Modal for Doctor */}
+      {selectedClinicalPatient && (
+        <ClinicalWorkspaceModal
+          patient={{ id: selectedClinicalPatient.id, first_name: selectedClinicalPatient.first_name, last_name: selectedClinicalPatient.last_name } as any}
+          isOpen={!!selectedClinicalPatient}
+          onClose={() => {
+            setSelectedClinicalPatient(null);
+            fetchPatients();
+          }}
+        />
+      )}
     </div>
   );
 };
+

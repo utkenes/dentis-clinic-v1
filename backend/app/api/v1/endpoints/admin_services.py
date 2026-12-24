@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_personel_getir, mevcut_admin_getir
+from app.api.deps import mevcut_personel_getir, mevcut_admin_getir, get_user_clinic_id
+
 from app.models.user import User
 from app.schemas.service import HizmetOlusturIstegi, HizmetGuncelleIstegi, HizmetCevabi
 from app.services import clinic_service
@@ -25,7 +26,7 @@ def hizmetleri_listele(
     """
     Kliniğe ait tüm hizmetleri listeler (Personel veya Admin erişebilir).
     """
-    return clinic_service.hizmetleri_getir(db, klinik_id=mevcut_personel.clinic_id)
+    return clinic_service.hizmetleri_getir(db, klinik_id=get_user_clinic_id(mevcut_personel, db))
 
 
 @router.get("/{service_id}", response_model=HizmetCevabi)
@@ -37,7 +38,7 @@ def hizmet_detay_getir(
     """
     Hizmet detayını getirir.
     """
-    return clinic_service.hizmet_getir(db, klinik_id=mevcut_personel.clinic_id, hizmet_id=service_id)
+    return clinic_service.hizmet_getir(db, klinik_id=get_user_clinic_id(mevcut_personel, db), hizmet_id=service_id)
 
 
 @router.post("", response_model=HizmetCevabi, status_code=status.HTTP_201_CREATED)

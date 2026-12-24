@@ -11,7 +11,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_personel_getir
+from app.api.deps import mevcut_personel_getir, get_user_clinic_id
+
 from app.models.user import User
 from app.models.appointment import Appointment, AppointmentStatus
 from app.models.doctor import Doctor
@@ -31,7 +32,8 @@ def dashboard_ozetini_getir(
     Kliniğe ait dashboard performans metriklerini sunucu tarafı SQL aggregate sorguları ile döndürür.
     Multi-tenant izolasyonu: Sadece kullanıcının bağlı olduğu klinik verilerini hesaplar.
     """
-    klinik_id = mevcut_personel.clinic_id
+    klinik_id = get_user_clinic_id(mevcut_personel, db)
+
     simdiki_zaman = datetime.now(timezone.utc)
     today_date = simdiki_zaman.date()
 

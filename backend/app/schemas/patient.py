@@ -56,3 +56,22 @@ class PatientResponse(PatientBase):
 
     model_config = ConfigDict(from_attributes=True)
 
+
+class PatientSearchResponse(BaseModel):
+    id: int
+    clinic_id: int
+    user_id: int
+    first_name: str
+    last_name: str
+    full_name: str
+    phone: str
+    email: str
+    patient_number: Optional[str] = None
+    appointment_count: int = 0
+    last_visit: Optional[datetime] = None
+    next_appointment: Optional[datetime] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+

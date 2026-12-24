@@ -47,12 +47,19 @@ import { AdminInventoryDashboardPage } from '../../pages/admin/AdminInventoryDas
 import { AdminInventoryItemDetailPage } from '../../pages/admin/AdminInventoryItemDetailPage';
 import { AdminSterilizationDashboardPage } from '../../pages/admin/AdminSterilizationDashboardPage';
 import { AdminInstrumentSetsPage } from '../../pages/admin/AdminInstrumentSetsPage';
+import { AdminCalendarPage } from '../../pages/admin/AdminCalendarPage';
+import { DoctorCalendarPage } from '../../pages/doctor/DoctorCalendarPage';
 
 
 import { DoctorLabJobsPage } from '../../pages/doctor/DoctorLabJobsPage';
+
 import { DoctorRecallsPage } from '../../pages/doctor/DoctorRecallsPage';
 import { DoctorTasksPage } from '../../pages/doctor/DoctorTasksPage';
 import { DoctorTodayPage } from '../../pages/doctor/DoctorTodayPage';
+import { DoctorTreatmentPage } from '../../pages/doctor/DoctorTreatmentPage';
+import { DoctorChairsideWorkspacePage } from '../../pages/doctor/DoctorChairsideWorkspacePage';
+
+
 
 import { PatientPrescriptionsPage } from '../../pages/patient/PatientPrescriptionsPage';
 import { PatientInstructionsPage } from '../../pages/patient/PatientInstructionsPage';
@@ -204,6 +211,7 @@ export const AppRouter: React.FC = () => {
               </AdminOnlyRoute>
             }
           />
+          <Route path="/admin/calendar" element={<AdminCalendarPage />} />
           <Route path="/admin/labs" element={<AdminLabsPage />} />
           <Route path="/admin/lab-jobs" element={<AdminLabJobsPage />} />
           <Route path="/admin/instruction-templates" element={<AdminInstructionTemplatesPage />} />
@@ -231,8 +239,14 @@ export const AppRouter: React.FC = () => {
         >
           <Route path="/doctor" element={<Navigate to="/doctor/dashboard" replace />} />
           <Route path="/doctor/dashboard" element={<DoctorDashboardPage />} />
+          <Route path="/doctor/chairside-workspace" element={<DoctorChairsideWorkspacePage />} />
+          <Route path="/doctor/treatment" element={<DoctorTreatmentPage />} />
+
           <Route path="/doctor/today" element={<DoctorTodayPage />} />
+
+          <Route path="/doctor/calendar" element={<DoctorCalendarPage />} />
           <Route path="/doctor/appointments" element={<DoctorAppointmentsPage />} />
+
           <Route path="/doctor/appointments/:id" element={<DoctorAppointmentDetailPage />} />
           <Route path="/doctor/patients" element={<DoctorPatientsPage />} />
           <Route path="/doctor/patients/:patientId" element={<DoctorPatientDetailPage />} />

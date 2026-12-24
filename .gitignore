@@ -44,6 +44,7 @@ mobile/flutter_*.png
 
 # Local Storage
 backend/storage/
+backend/uploads/
 mobile/.flutter-plugins-dependencies
 
 # IDEs & OS

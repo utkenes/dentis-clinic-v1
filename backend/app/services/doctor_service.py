@@ -672,9 +672,27 @@ def review_admin_time_off_request(
         },
     )
 
+    # Doktora uygulama içi bildirim gönder
+    if to.doctor and to.doctor.user_id:
+        from app.models.notification import NotificationChannel
+        status_tr = "onaylandı" if new_status == TimeOffStatus.APPROVED else "reddedildi"
+        event_key = f"doctor_time_off:{to.id}:{new_status.value.lower()}"
+        reason_str = f" Sebep: {rejection_reason}" if (new_status == TimeOffStatus.REJECTED and rejection_reason) else ""
+        notification_service.bildirim_olustur(
+            db=db,
+            clinic_id=clinic_id,
+            user_id=to.doctor.user_id,
+            title=f"İzin Talebiniz {status_tr.capitalize()}",
+            body=f"{to.start_datetime.strftime('%d.%m.%Y')} tarihli izin talebiniz {status_tr}.{reason_str}",
+            event_key=event_key,
+            channel=NotificationChannel.IN_APP.value,
+            recipient=reviewer_user.email,
+        )
+
     db.commit()
     db.refresh(to)
     return format_time_off_response(db, to)
+
 
 
 def get_doctor_schedule(

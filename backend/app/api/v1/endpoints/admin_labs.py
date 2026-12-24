@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_admin_getir, mevcut_kullaniciyi_getir
+from app.api.deps import mevcut_admin_getir, mevcut_kullaniciyi_getir, get_user_clinic_id
 from app.models.user import User, UserRole
 from app.models.dental_lab import LabJobStatus
 from app.schemas.dental_lab import (
@@ -26,14 +26,15 @@ def laboratuvarlari_listele(
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
     """
-    ADMIN ve STAFF dental laboratuvarları listeler.
+    ADMIN, STAFF ve DOCTOR dental laboratuvarları listeler.
     """
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.DOCTOR):
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     return lab_service.list_dental_labs(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         active_only=active_only,
     )
 
@@ -47,9 +48,10 @@ def laboratuvar_ekle(
     """
     ADMIN yeni dental laboratuvar ekler.
     """
+    clinic_id = get_user_clinic_id(mevcut_admin, db)
     return lab_service.create_dental_lab(
         db=db,
-        clinic_id=mevcut_admin.clinic_id,
+        clinic_id=clinic_id,
         input_data=input_data,
         actor_user=mevcut_admin,
     )
@@ -65,9 +67,10 @@ def laboratuvar_guncelle(
     """
     ADMIN laboratuvar bilgilerini günceller veya soft-deactivate (is_active: false) eder.
     """
+    clinic_id = get_user_clinic_id(mevcut_admin, db)
     return lab_service.update_dental_lab(
         db=db,
-        clinic_id=mevcut_admin.clinic_id,
+        clinic_id=clinic_id,
         lab_id=lab_id,
         input_data=input_data,
         actor_user=mevcut_admin,
@@ -84,14 +87,15 @@ def tum_laboratuvar_islerini_listele(
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
     """
-    ADMIN ve STAFF klinikteki tüm laboratuvar işlerini filtreleyerek listeler.
+    ADMIN, STAFF ve DOCTOR klinikteki tüm laboratuvar işlerini filtreleyerek listeler.
     """
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya sadece ADMIN ve STAFF erişebilir.")
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     jobs = lab_service.get_lab_jobs_list(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         doctor_id=doctor_id,
         patient_id=patient_id,
         status_filter=status_filter,
@@ -116,14 +120,15 @@ def laboratuvar_isleri_metriklerini_getir(
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
     """
-    ADMIN ve STAFF laboratuvar işleri özet operasyonel metriklerini alır.
+    ADMIN, STAFF ve DOCTOR laboratuvar işleri özet operasyonel metriklerini alır.
     """
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya sadece ADMIN ve STAFF erişebilir.")
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu uç noktaya erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     return lab_service.get_lab_job_metrics(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
     )
 
 
@@ -135,14 +140,15 @@ def laboratuvar_isi_durumunu_guncelle(
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ):
     """
-    ADMIN ve STAFF laboratuvar işinin durumunu günceller (State Machine doğrulaması ile).
+    ADMIN, STAFF ve DOCTOR laboratuvar işinin durumunu günceller (State Machine doğrulaması ile).
     """
-    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF):
+    if mevcut_kullanici.role not in (UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Erişim yetkiniz yok.")
 
+    clinic_id = get_user_clinic_id(mevcut_kullanici, db)
     job = lab_service.update_lab_job_status(
         db=db,
-        clinic_id=mevcut_kullanici.clinic_id,
+        clinic_id=clinic_id,
         job_id=job_id,
         input_data=input_data,
         actor_user=mevcut_kullanici,

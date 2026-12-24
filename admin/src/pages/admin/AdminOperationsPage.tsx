@@ -243,6 +243,84 @@ export const AdminOperationsPage: React.FC = () => {
         />
       </div>
 
+      {/* Treatment Chair Occupancy Cards Section */}
+      {rooms.length > 0 && board && (
+        <div className="bg-white p-5 rounded-xl border border-gray-200 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+              <Armchair className="w-5 h-5 text-purple-600" />
+              Koltuk / Tedavi Odası Canlı Doluluk Durumu
+            </h2>
+            <span className="text-xs text-gray-500 font-medium">
+              {rooms.filter((r) => r.is_active).length} Aktif Koltuk
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {rooms
+              .filter((r) => r.is_active)
+              .map((room) => {
+                const activeApp = [...board.in_treatment, ...board.waiting, ...board.arrived].find(
+                  (a) => a.treatment_room_id === room.id || a.treatment_room?.id === room.id
+                );
+                const isOccupied = !!activeApp;
+
+                return (
+                  <div
+                    key={room.id}
+                    onClick={() => activeApp && handleOpenModal(activeApp, 'room')}
+                    className={`p-4 rounded-xl border transition-all ${
+                      isOccupied
+                        ? 'bg-purple-50/80 border-purple-300 hover:border-purple-500 cursor-pointer shadow-sm'
+                        : 'bg-gray-50 border-gray-200 text-gray-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="font-bold text-gray-900 text-sm flex items-center gap-1.5">
+                        <Armchair className={`w-4 h-4 ${isOccupied ? 'text-purple-600' : 'text-gray-400'}`} />
+                        {room.name}
+                      </span>
+                      {isOccupied && activeApp ? (
+                        <Badge variant={activeApp.status === 'IN_TREATMENT' ? 'info' : 'warning'}>
+                          {activeApp.status === 'IN_TREATMENT' ? 'İşlemde' : 'Bekliyor'}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs font-semibold px-2 py-0.5 bg-gray-200 text-gray-600 rounded">
+                          Boş
+                        </span>
+                      )}
+                    </div>
+
+                    {isOccupied && activeApp ? (
+                      <div className="space-y-1 text-xs text-gray-700">
+                        <div className="font-bold text-gray-900 text-sm truncate">
+                          {activeApp.patient?.first_name} {activeApp.patient?.last_name}
+                        </div>
+                        <div className="text-gray-600 truncate">
+                          Doktor: <span className="font-medium text-gray-800">{activeApp.doctor?.first_name} {activeApp.doctor?.last_name}</span>
+                        </div>
+                        <div className="text-gray-600 truncate">
+                          Hizmet: <span className="font-medium text-gray-800">{activeApp.service?.name}</span>
+                        </div>
+                        {activeApp.treatment_started_at && (
+                          <div className="text-purple-800 font-semibold mt-1">
+                            Başlangıç: {new Date(activeApp.treatment_started_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-gray-400 py-2">
+                        Şu anda bu koltukta hasta bulunmuyor.
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      )}
+
+
       {/* Live Board Grid Sections */}
       {board && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

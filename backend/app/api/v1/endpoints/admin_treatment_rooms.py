@@ -2,7 +2,9 @@ from typing import List
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_admin, require_staff_or_admin
+from app.api.deps import get_db, require_admin, require_staff_or_admin, require_staff_doctor_or_admin, get_user_clinic_id
+
+
 from app.models.user import User
 from app.schemas.treatment_room import (
     TreatmentRoomCreateInput,
@@ -18,11 +20,11 @@ router = APIRouter()
 def tedavi_odalari_listele(
     include_inactive: bool = Query(False, description="Pasif odaları da listele"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    current_user: User = Depends(require_staff_doctor_or_admin),
 ):
     return treatment_room_service.get_treatment_rooms(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=get_user_clinic_id(current_user, db),
         include_inactive=include_inactive,
     )
 

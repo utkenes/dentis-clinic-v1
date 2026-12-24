@@ -128,6 +128,19 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(api_router, prefix=settings.API_V1_STR)
 
 
+@app.on_event("startup")
+def startup_seed_data():
+    """
+    Uygulama başlatıldığında başlangıç ve demo verilerini yükler (idempotent).
+    """
+    try:
+        from seed import seed_verilerini_yukle
+        seed_verilerini_yukle()
+    except Exception as e:
+        logger.warning(f"Startup seed data loading skipped or failed: {e}")
+
+
+
 @app.get("/")
 def root():
     return {

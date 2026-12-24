@@ -30,6 +30,7 @@ import { DoctorIntakeViewModal } from './DoctorIntakeViewModal';
 import { DoctorDocumentUploadModal } from './DoctorDocumentUploadModal';
 import { DoctorAssignConsentModal } from './DoctorAssignConsentModal';
 import { DoctorPatientTimelineTab } from './DoctorPatientTimelineTab';
+import { ClinicalWorkspaceModal } from '../patients/ClinicalWorkspaceModal';
 
 import { Appointment, PatientQuickView } from '../../types';
 import {
@@ -68,7 +69,9 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
   const [isIntakeModalOpen, setIsIntakeModalOpen] = useState<boolean>(false);
   const [isDocumentUploadOpen, setIsDocumentUploadOpen] = useState<boolean>(false);
   const [isAssignConsentOpen, setIsAssignConsentOpen] = useState<boolean>(false);
+  const [isClinicalWorkspaceOpen, setIsClinicalWorkspaceOpen] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'SUMMARY' | 'TIMELINE'>('SUMMARY');
+
 
   const appId = id ? parseInt(id, 10) : 0;
 
@@ -201,6 +204,13 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
           <ArrowLeft className="w-4 h-4 mr-1.5" /> Geri Dön
         </Button>
         <div className="flex items-center gap-2">
+          <Button
+            onClick={() => setIsClinicalWorkspaceOpen(true)}
+            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs"
+            size="sm"
+          >
+            <Activity className="w-4 h-4 mr-1.5" /> Odontogram & Klinik Dosya (Bulgu/Tedavi)
+          </Button>
           <Badge variant={appointment.status === 'CONFIRMED' ? 'info' : 'default'}>
             {appointment.status}
           </Badge>
@@ -230,6 +240,14 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
           {appointment.status !== 'CANCELLED' && appointment.status !== 'COMPLETED' && (
             <div className="flex flex-wrap gap-2">
               <Button
+                onClick={() => setIsClinicalWorkspaceOpen(true)}
+                className="bg-blue-600 hover:bg-blue-700 text-white shadow-xs"
+                size="sm"
+              >
+                <Activity className="w-4 h-4 mr-1.5" /> Odontogram & Bulgu/Tedavi Ekle
+              </Button>
+
+              <Button
                 onClick={() => handleStatusUpdate('COMPLETED')}
                 disabled={isActionLoading}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -237,6 +255,7 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
               >
                 <CheckCircle2 className="w-4 h-4 mr-1.5" /> Tamamlandı
               </Button>
+
 
               <Button
                 onClick={() => handleStatusUpdate('NO_SHOW')}
@@ -475,6 +494,22 @@ export const DoctorAppointmentDetailPage: React.FC = () => {
           </form>
         </Modal>
       )}
+
+      {appointment && (
+        <ClinicalWorkspaceModal
+          patient={
+            appointment.patient
+              ? (appointment.patient as any)
+              : ({ id: appointment.patient_id, first_name: 'Hasta', last_name: `#${appointment.patient_id}` } as any)
+          }
+          isOpen={isClinicalWorkspaceOpen}
+          onClose={() => {
+            setIsClinicalWorkspaceOpen(false);
+            fetchDetail();
+          }}
+        />
+      )}
     </div>
   );
 };
+

@@ -127,15 +127,29 @@ def mevcut_personel_getir(
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ) -> User:
     """
-    Geçerli kullanıcının STAFF veya ADMIN rolüne sahip olduğunu doğrular.
+    Geçerli kullanıcının STAFF, ADMIN, CLINIC_OWNER veya DOCTOR rolüne sahip olduğunu doğrular.
     """
-    if mevcut_kullanici.role not in (UserRole.STAFF, UserRole.ADMIN, UserRole.CLINIC_OWNER):
-
+    if mevcut_kullanici.role not in (UserRole.STAFF, UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bu işleme erişim yetkiniz bulunmamaktadır (Personel veya Admin yetkisi gereklidir).",
+            detail="Bu işleme erişim yetkiniz bulunmamaktadır (Personel veya Doktor yetkisi gereklidir).",
         )
     return mevcut_kullanici
+
+
+def mevcut_personel_veya_doktor_getir(
+    mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
+) -> User:
+    """
+    Geçerli kullanıcının STAFF, ADMIN, CLINIC_OWNER veya DOCTOR rolüne sahip olduğunu doğrular.
+    """
+    if mevcut_kullanici.role not in (UserRole.STAFF, UserRole.ADMIN, UserRole.CLINIC_OWNER, UserRole.DOCTOR):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Bu işleme erişim yetkiniz bulunmamaktadır (Klinik Personeli veya Doktor yetkisi gereklidir).",
+        )
+    return mevcut_kullanici
+
 
 
 def mevcut_admin_getir(
@@ -182,6 +196,7 @@ def mevcut_platform_admin_getir(
 
 def klinik_erisimini_dogrula(
     hedef_klinik_id: int,
+    db: Session = Depends(veritabani_oturumu_al),
     mevcut_kullanici: User = Depends(mevcut_kullaniciyi_getir),
 ) -> None:
     """
@@ -189,11 +204,28 @@ def klinik_erisimini_dogrula(
     Kullanıcının erişmeye çalıştığı hedef_klinik_id ile kendi klinik_id değerinin eşleştiğini doğrular.
     Eşleşmeme durumunda 403 Forbidden istisnası fırlatır (Klinik A, Klinik B verisine erişemez).
     """
-    if mevcut_kullanici.clinic_id is not None and mevcut_kullanici.clinic_id != hedef_klinik_id:
+    user_cid = get_user_clinic_id(mevcut_kullanici, db)
+    if user_cid is not None and user_cid != hedef_klinik_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Farklı bir kliniğe ait verilere erişim yetkiniz yoktur.",
         )
+
+
+
+def get_user_clinic_id(user: User, db: Optional[Session] = None) -> Optional[int]:
+    """
+    Kullanıcının bağlı olduğu klinik ID değerini getirir.
+    Doktor kullanıcıları için varsayılan olarak Doctor profilindeki clinic_id değerine düşer.
+    """
+    if user.clinic_id is not None:
+        return user.clinic_id
+    if user.role == UserRole.DOCTOR and db is not None:
+        from app.models.doctor import Doctor
+        doc = db.query(Doctor).filter(Doctor.user_id == user.id).first()
+        if doc and doc.clinic_id:
+            return doc.clinic_id
+    return None
 
 
 def hasta_erisimini_dogrula(
@@ -205,7 +237,7 @@ def hasta_erisimini_dogrula(
     Hasta İzolasyonu Denetimi:
     1. PLATFORM_ADMIN rolündeki kullanıcılar hasta klinik verilerine erişemez.
     2. Hasta rolündeki kullanıcı sadece kendi hasta profiline erişebilir.
-    3. Personel veya Admin rollerindeki kullanıcılar kendi kliniklerine bağlı hastaların profiline erişebilir.
+    3. Personel, Doktor veya Admin rollerindeki kullanıcılar kendi kliniklerine bağlı hastaların profiline erişebilir.
     """
     if mevcut_kullanici.role == UserRole.PLATFORM_ADMIN:
         raise HTTPException(
@@ -227,14 +259,16 @@ def hasta_erisimini_dogrula(
                 detail="Başka bir hastanın özel verilerine erişim izniniz yoktur.",
             )
 
-    elif mevcut_kullanici.clinic_id is not None:
-        if hasta.clinic_id != mevcut_kullanici.clinic_id:
+    else:
+        cid = get_user_clinic_id(mevcut_kullanici, db)
+        if cid is not None and hasta.clinic_id != cid:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Farklı bir kliniğin hastasına erişim yetkiniz yoktur.",
             )
 
     return hasta
+
 
 
 
@@ -265,6 +299,8 @@ require_admin = mevcut_admin_getir
 require_owner = mevcut_owner_getir
 require_platform_admin = mevcut_platform_admin_getir
 require_staff_or_admin = mevcut_personel_getir
+require_staff_doctor_or_admin = mevcut_personel_veya_doktor_getir
 require_doctor = mevcut_doktor_getir
+
 
 

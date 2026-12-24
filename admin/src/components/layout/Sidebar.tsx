@@ -15,16 +15,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
 
   const navItems = [
     { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
+    { label: 'Takvim', path: '/admin/calendar', icon: Calendar },
     { label: 'Canlı Operasyon', path: '/admin/operations', icon: Activity },
-    { label: 'Randevular', path: '/appointments', icon: Calendar },
+    { label: 'Randevular', path: '/appointments', icon: CalendarClock },
     { label: 'Tedavi Odaları', path: '/admin/treatment-rooms', icon: Armchair },
+    { label: 'Hastalar', path: '/patients', icon: Users },
     { label: 'Stok & Envanter', path: '/admin/inventory', icon: Package },
     { label: 'Sterilizasyon', path: '/admin/sterilization', icon: Flame },
     { label: 'Alet Setleri', path: '/admin/instrument-sets', icon: Layers },
     { label: 'Doktorlar', path: '/doctors', icon: Stethoscope },
     ...(role === UserRole.ADMIN ? [{ label: 'Personel', path: '/admin/staff', icon: UserCheck }] : []),
     { label: 'Hizmetler', path: '/services', icon: Briefcase },
-    { label: 'Hastalar', path: '/patients', icon: Users },
     { label: 'Lab İşleri', path: '/admin/lab-jobs', icon: Wrench },
     ...(role === UserRole.ADMIN ? [{ label: 'Dental Lablar', path: '/admin/labs', icon: Building2 }] : []),
     ...(role === UserRole.ADMIN ? [{ label: 'Bakım Şablonları', path: '/admin/instruction-templates', icon: BookOpen }] : []),
@@ -35,6 +36,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
     ...(role === UserRole.ADMIN ? [{ label: 'Denetim İzi', path: '/audit-logs', icon: Shield }] : []),
     { label: 'Klinik Ayarları', path: '/clinic', icon: Settings },
   ];
+
 
 
   const content = (

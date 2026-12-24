@@ -4,7 +4,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_kullaniciyi_getir, hasta_erisimini_dogrula
+from app.api.deps import mevcut_kullaniciyi_getir, hasta_erisimini_dogrula, get_user_clinic_id
 
 from app.models.user import User, UserRole
 from app.models.patient_attachment import PatientAttachment, AttachmentCategory
@@ -23,14 +23,13 @@ def hasta_dosya_yukle(
     file: UploadFile = File(...),
     db: Session = Depends(veritabani_oturumu_al),
     current_user: User = Depends(mevcut_kullaniciyi_getir),
-
 ) -> Any:
     """
     Hastaya ait tıbbi belge/dosya (Röntgen, fotoğraf, rapor vb.) yükler.
     Kullanıcı rol doğrulaması ve tenant izolasyonu uygulanır.
     """
     hasta_erisimini_dogrula(patient_id, db, current_user)
-    clinic_id = current_user.clinic_id
+    clinic_id = get_user_clinic_id(current_user, db)
     if not clinic_id:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kliniğe atanmamış kullanıcı.")
 
@@ -75,14 +74,14 @@ def hasta_dosyalarini_listele(
     category: Optional[AttachmentCategory] = None,
     db: Session = Depends(veritabani_oturumu_al),
     current_user: User = Depends(mevcut_kullaniciyi_getir),
-
 ) -> Any:
     """
     Hastaya ait dosyaları listeler.
     """
     hasta_erisimini_dogrula(patient_id, db, current_user)
+    clinic_id = get_user_clinic_id(current_user, db)
     query = db.query(PatientAttachment).filter(
-        PatientAttachment.clinic_id == current_user.clinic_id,
+        PatientAttachment.clinic_id == clinic_id,
         PatientAttachment.patient_id == patient_id,
     )
     if category:
@@ -96,15 +95,15 @@ def hasta_dosya_indir(
     attachment_id: int,
     db: Session = Depends(veritabani_oturumu_al),
     current_user: User = Depends(mevcut_kullaniciyi_getir),
-
 ) -> Any:
     """
     Hastaya ait yüklenmiş dosyayı güvenli bir şekilde indirir.
     """
     hasta_erisimini_dogrula(patient_id, db, current_user)
+    clinic_id = get_user_clinic_id(current_user, db)
     att = db.query(PatientAttachment).filter(
         PatientAttachment.id == attachment_id,
-        PatientAttachment.clinic_id == current_user.clinic_id,
+        PatientAttachment.clinic_id == clinic_id,
         PatientAttachment.patient_id == patient_id,
     ).first()
 
@@ -125,30 +124,27 @@ def hasta_dosya_sil(
     attachment_id: int,
     db: Session = Depends(veritabani_oturumu_al),
     current_user: User = Depends(mevcut_kullaniciyi_getir),
-
 ) -> None:
     """
-    Hastaya ait yüklenmiş ek dosyayı siler. (Sadece ADMIN, STAFF veya kendi yükleyen Doktor).
+    Hastaya ait yüklenmiş ek dosyayı siler (Tam Yetkili Doktor, Admin veya Personel).
     """
     hasta_erisimini_dogrula(patient_id, db, current_user)
+    clinic_id = get_user_clinic_id(current_user, db)
     att = db.query(PatientAttachment).filter(
         PatientAttachment.id == attachment_id,
-        PatientAttachment.clinic_id == current_user.clinic_id,
+        PatientAttachment.clinic_id == clinic_id,
         PatientAttachment.patient_id == patient_id,
     ).first()
 
     if not att:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ek dosya bulunamadı.")
 
-    if current_user.role == UserRole.DOCTOR and att.uploaded_by_user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Bu dosyayı silme yetkiniz yok.")
-
     storage_provider.delete_file(att.storage_key)
     db.delete(att)
 
     audit_service.log_audit(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=clinic_id,
         actor_user=current_user,
         action="PATIENT_ATTACHMENT_DELETED",
         entity_type="patient_attachment",

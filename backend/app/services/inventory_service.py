@@ -24,6 +24,51 @@ from app.schemas.inventory import (
 from app.services.audit_service import log_audit
 
 
+def check_and_notify_inventory_boundaries(db: Session, item: InventoryItem):
+    """
+    Stok seviyesi sınır geçişlerinde (low stock / out of stock) idempotent bildirim üretir.
+    """
+    from app.services import notification_service
+    from app.models.notification import NotificationChannel
+    from app.models.user import User, UserRole
+
+    admin_users = (
+        db.query(User)
+        .filter(
+            User.clinic_id == item.clinic_id,
+            User.role.in_([UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER]),
+            User.is_active == True,
+        )
+        .all()
+    )
+
+    if item.current_stock == 0:
+        event_key = f"inventory_item:{item.id}:out_of_stock"
+        for user in admin_users:
+            notification_service.bildirim_olustur(
+                db=db,
+                clinic_id=item.clinic_id,
+                user_id=user.id,
+                title="Stok Tükendi",
+                body=f"'{item.name}' malzemesinin stoku tükendi.",
+                event_key=event_key,
+                channel=NotificationChannel.IN_APP.value,
+            )
+    elif item.minimum_stock_level is not None and item.current_stock <= item.minimum_stock_level:
+        event_key = f"inventory_item:{item.id}:low_stock"
+        for user in admin_users:
+            notification_service.bildirim_olustur(
+                db=db,
+                clinic_id=item.clinic_id,
+                user_id=user.id,
+                title="Stok Seviyesi Azaldı",
+                body=f"'{item.name}' malzemesi minimum stok seviyesinin altına düştü.",
+                event_key=event_key,
+                channel=NotificationChannel.IN_APP.value,
+            )
+
+
+
 def list_inventory_items(
     db: Session,
     clinic_id: int,
@@ -350,7 +395,9 @@ def record_stock_adjustment(
         entity_id=movement.id,
         new_values={"item_id": item.id, "type": m_type.value, "quantity": input_data.quantity},
     )
+    check_and_notify_inventory_boundaries(db, item)
     return movement
+
 
 
 def record_stock_waste(
@@ -415,7 +462,9 @@ def record_stock_waste(
         entity_id=movement.id,
         new_values={"item_id": item.id, "type": "WASTE", "quantity": input_data.quantity},
     )
+    check_and_notify_inventory_boundaries(db, item)
     return movement
+
 
 
 def dispose_expired_lot(

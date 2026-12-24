@@ -537,7 +537,35 @@ def fail_sterilization_cycle(
         old_values={"status": old_st.value},
         new_values={"status": "FAILED"},
     )
+
+    # Admin ve Staff kullanıcılarına uygulama içi bildirim gönder
+    from app.services import notification_service
+    from app.models.notification import NotificationChannel
+    from app.models.user import UserRole, User
+
+    admin_users = (
+        db.query(User)
+        .filter(
+            User.clinic_id == clinic_id,
+            User.role.in_([UserRole.ADMIN, UserRole.STAFF, UserRole.CLINIC_OWNER]),
+            User.is_active == True,
+        )
+        .all()
+    )
+    event_key = f"sterilization_cycle:{cycle.id}:failed"
+    for admin_u in admin_users:
+        notification_service.bildirim_olustur(
+            db=db,
+            clinic_id=clinic_id,
+            user_id=admin_u.id,
+            title="Sterilizasyon Döngüsü Başarısız",
+            body=f"'{cycle.cycle_code}' kodlu sterilizasyon döngüsü başarısız oldu. Alet setleri tekrar yıkamaya ve sterilizasyon beklemeye alındı.",
+            event_key=event_key,
+            channel=NotificationChannel.IN_APP.value,
+        )
+
     return cycle
+
 
 
 def get_sterilization_summary(db: Session, clinic_id: int) -> Dict[str, Any]:

@@ -139,3 +139,62 @@ def test_doctor_cannot_operate_on_other_doctors_appointment(client: TestClient, 
         headers=headers_doc
     )
     assert resp.status_code == 404
+
+
+def test_doctor_full_authority_odontogram_and_inventory(client: TestClient, test_db: Session):
+    db = test_db
+
+    u_doc = User(clinic_id=1, email="full_doc@baldental.com", password_hash=sifre_hashle("Pass123!"), role=UserRole.DOCTOR, is_active=True)
+    u_pat = User(clinic_id=1, email="full_pat@baldental.com", password_hash=sifre_hashle("Pass123!"), role=UserRole.PATIENT, is_active=True)
+    db.add_all([u_doc, u_pat])
+    db.flush()
+
+    doctor = Doctor(clinic_id=1, user_id=u_doc.id, first_name="TamYetki", last_name="Doktoru", specialty="Genel", is_active=True)
+    patient = Patient(clinic_id=1, user_id=u_pat.id, first_name="TamYetki", last_name="Hastası", phone="05559990099", email=u_pat.email)
+    db.add_all([doctor, patient])
+    db.flush()
+
+    from app.models.inventory import InventoryItem, InventoryCategory, InventoryUnit
+    inv_item = InventoryItem(clinic_id=1, name="Operasyon Kompoziti", sku="COMP-100", category=InventoryCategory.COMPOSITE, current_stock=50, unit=InventoryUnit.BOX, is_active=True)
+
+
+    db.add(inv_item)
+    db.commit()
+
+    headers_doc = {"Authorization": f"Bearer {erisim_tokeni_olustur({'sub': str(u_doc.id), 'role': u_doc.role.value, 'clinic_id': 1})}"}
+
+    # 1. Doctor adds Tooth Finding (Odontogram)
+    resp_finding = client.post(
+        f"/api/v1/admin/patients/{patient.id}/odontogram/findings",
+        json={
+            "tooth_number": 16,
+            "finding_type": "caries",
+            "notes": "Derin çürük gözlemlendi",
+
+        },
+        headers=headers_doc,
+    )
+    assert resp_finding.status_code == 201
+    finding_data = resp_finding.json()
+    assert finding_data["tooth_number"] == 16
+    assert finding_data["finding_type"] == "caries"
+
+
+    # 2. Doctor queries Inventory Items
+    resp_items = client.get("/api/v1/admin/inventory/items", headers=headers_doc)
+    assert resp_items.status_code == 200
+    assert any(it["id"] == inv_item.id for it in resp_items.json())
+
+    # 3. Doctor performs Stock Adjustment (Material Usage / Stock Out)
+    resp_stock = client.post(
+        f"/api/v1/admin/inventory/items/{inv_item.id}/adjust",
+        json={
+            "quantity": 2,
+            "direction": "OUT",
+            "reason": "Tedavide 2 kutu kompozit kullanıldı",
+        },
+        headers=headers_doc,
+    )
+    assert resp_stock.status_code == 200
+    assert resp_stock.json()["quantity"] == 2
+

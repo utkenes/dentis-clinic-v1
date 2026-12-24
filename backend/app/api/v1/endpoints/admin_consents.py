@@ -3,7 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_personel_getir, hasta_erisimini_dogrula
+from app.api.deps import mevcut_personel_getir, mevcut_personel_veya_doktor_getir, hasta_erisimini_dogrula, get_user_clinic_id
+
+
 from app.models.user import User
 from app.models.consent import ConsentTemplate, PatientConsent
 from app.schemas.consent import (
@@ -24,10 +26,10 @@ router = APIRouter()
 @router.get("/templates", response_model=List[ConsentTemplateResponse])
 def onam_sablonlarini_listele(
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     return db.query(ConsentTemplate).filter(
-        ConsentTemplate.clinic_id == mevcut_personel.clinic_id
+        ConsentTemplate.clinic_id == get_user_clinic_id(mevcut_personel, db)
     ).order_by(ConsentTemplate.id.desc()).all()
 
 
@@ -35,11 +37,11 @@ def onam_sablonlarini_listele(
 def onam_sabloni_olustur(
     template_in: ConsentTemplateCreate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     return consent_service.create_consent_template(
         db=db,
-        clinic_id=mevcut_personel.clinic_id,
+        clinic_id=get_user_clinic_id(mevcut_personel, db),
         name=template_in.name,
         consent_type=template_in.consent_type,
         content=template_in.content,
@@ -52,11 +54,11 @@ def onam_sabloni_guncelle(
     template_id: int,
     template_in: ConsentTemplateUpdate,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     return consent_service.update_consent_template(
         db=db,
-        clinic_id=mevcut_personel.clinic_id,
+        clinic_id=get_user_clinic_id(mevcut_personel, db),
         template_id=template_id,
         actor_user=mevcut_personel,
         name=template_in.name,
@@ -72,12 +74,12 @@ def onam_sabloni_guncelle(
 def hastaya_onam_duzenle(
     issue_in: IssueConsentRequest,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(issue_in.patient_id, db, mevcut_personel)
     return consent_service.issue_patient_consent(
         db=db,
-        clinic_id=mevcut_personel.clinic_id,
+        clinic_id=get_user_clinic_id(mevcut_personel, db),
         patient_id=issue_in.patient_id,
         template_id=issue_in.template_id,
         actor_user=mevcut_personel,
@@ -89,11 +91,11 @@ def hastaya_onam_duzenle(
 def hasta_onamlarini_listele(
     patient_id: int,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
     return db.query(PatientConsent).filter(
-        PatientConsent.clinic_id == mevcut_personel.clinic_id,
+        PatientConsent.clinic_id == get_user_clinic_id(mevcut_personel, db),
         PatientConsent.patient_id == patient_id,
     ).order_by(PatientConsent.id.desc()).all()
 
@@ -103,11 +105,11 @@ def onam_karari_kaydet(
     consent_id: int,
     decision_in: ConsentDecisionRequest,
     db: Session = Depends(veritabani_oturumu_al),
-    mevcut_personel: User = Depends(mevcut_personel_getir),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
 ) -> Any:
     return consent_service.record_consent_decision(
         db=db,
-        clinic_id=mevcut_personel.clinic_id,
+        clinic_id=get_user_clinic_id(mevcut_personel, db),
         consent_id=consent_id,
         status_decision=decision_in.status,
         actor_user=mevcut_personel,

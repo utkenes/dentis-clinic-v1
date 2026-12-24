@@ -29,10 +29,13 @@ export interface PatientAvailabilityResponse {
 }
 
 export const patientsApi = {
-  getPatients: async (): Promise<Patient[]> => {
-    const response = await apiClient.get<Patient[]>('/admin/patients');
+  getPatients: async (search?: string, skip?: number, limit?: number): Promise<Patient[]> => {
+    const response = await apiClient.get<Patient[]>('/admin/patients', {
+      params: { search, skip, limit },
+    });
     return response.data;
   },
+
   getMyProfile: async (): Promise<Patient> => {
     const response = await apiClient.get<Patient>('/patients/me');
     return response.data;

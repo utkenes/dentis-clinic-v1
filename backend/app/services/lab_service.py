@@ -312,7 +312,7 @@ def update_lab_job_status(
         new_values={"status": target_st.value},
     )
 
-    # READY_FOR_PATIENT durumunda in-app bildirim gönder
+    # READY_FOR_PATIENT durumunda in-app bildirim gönder (hasta ve ilgili doktere)
     if target_st == LabJobStatus.READY_FOR_PATIENT:
         patient = db.query(Patient).filter(Patient.id == job.patient_id).first()
         if patient and patient.user_id:
@@ -326,7 +326,20 @@ def update_lab_job_status(
                 channel=NotificationChannel.IN_APP.value,
             )
 
+        doc = db.query(Doctor).filter(Doctor.id == job.doctor_id).first()
+        if doc and doc.user_id:
+            notification_service.bildirim_olustur(
+                db=db,
+                clinic_id=clinic_id,
+                user_id=doc.user_id,
+                title="Laboratuvar İşi Hazır",
+                body=f"'{job.job_type.value}' laboratuvar işi kliniğe teslim edildi ve hasta için hazır.",
+                event_key=f"lab_job:{job.id}:ready_for_patient_doc",
+                channel=NotificationChannel.IN_APP.value,
+            )
+
     db.commit()
+
     db.refresh(job)
     return job
 

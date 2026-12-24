@@ -3,7 +3,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db, require_staff_or_admin
+from app.api.deps import get_db, require_staff_or_admin, require_staff_doctor_or_admin, get_user_clinic_id
+
+
 from app.models.user import User
 from app.schemas.phase15 import (
     OperationsBoardResponse,
@@ -20,7 +22,7 @@ router = APIRouter()
 def gunluk_operasyon_panosunu_getir(
     target_date: Optional[str] = Query(None, description="YYYY-MM-DD formatında hedef tarih"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    current_user: User = Depends(require_staff_doctor_or_admin),
 ):
     parsed_date = None
     if target_date:
@@ -31,7 +33,7 @@ def gunluk_operasyon_panosunu_getir(
 
     return appointment_operations_service.get_daily_operations_board(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=get_user_clinic_id(current_user, db),
         target_date=parsed_date,
     )
 
@@ -41,11 +43,11 @@ def hasta_check_in_yap(
     id: int,
     payload: PatientCheckInInput,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    current_user: User = Depends(require_staff_doctor_or_admin),
 ):
     app = appointment_operations_service.check_in_patient(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=get_user_clinic_id(current_user, db),
         appointment_id=id,
         current_user=current_user,
         arrival_note=payload.arrival_note,
@@ -59,11 +61,11 @@ def hastayi_bekleme_alanina_al(
     id: int,
     payload: PatientCheckInInput,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    current_user: User = Depends(require_staff_doctor_or_admin),
 ):
     app = appointment_operations_service.move_to_waiting(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=get_user_clinic_id(current_user, db),
         appointment_id=id,
         current_user=current_user,
         note=payload.arrival_note,
@@ -77,11 +79,11 @@ def randevuya_koltuk_oda_ata(
     id: int,
     payload: RoomAssignmentInput,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    current_user: User = Depends(require_staff_doctor_or_admin),
 ):
     app = appointment_operations_service.assign_treatment_room(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=get_user_clinic_id(current_user, db),
         appointment_id=id,
         treatment_room_id=payload.treatment_room_id,
         current_user=current_user,
@@ -95,11 +97,11 @@ def randevuyu_gelmedi_isaretle(
     id: int,
     payload: PatientCheckInInput,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    current_user: User = Depends(require_staff_doctor_or_admin),
 ):
     app = appointment_operations_service.mark_no_show(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=get_user_clinic_id(current_user, db),
         appointment_id=id,
         current_user=current_user,
         no_show_note=payload.arrival_note,
@@ -113,11 +115,11 @@ def randevuyu_iptal_et(
     id: int,
     payload: PatientCheckInInput,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    current_user: User = Depends(require_staff_doctor_or_admin),
 ):
     app = appointment_operations_service.cancel_appointment_op(
         db=db,
-        clinic_id=current_user.clinic_id,
+        clinic_id=get_user_clinic_id(current_user, db),
         appointment_id=id,
         current_user=current_user,
         cancellation_reason=payload.arrival_note,

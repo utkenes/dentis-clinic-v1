@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.db.session import veritabani_oturumu_al
-from app.api.deps import mevcut_personel_getir, mevcut_admin_getir
+from app.api.deps import mevcut_personel_getir, mevcut_admin_getir, get_user_clinic_id
+
 from app.models.user import User
 from app.schemas.doctor import DoktorOlusturIstegi, DoktorGuncelleIstegi, DoktorCevabi
 from app.schemas.service import HizmetCevabi
@@ -37,7 +38,7 @@ def doktorlari_listele(
     """
     Kliniğe ait tüm doktorları listeler (Personel veya Admin erişebilir).
     """
-    return clinic_service.doktorlari_getir(db, klinik_id=mevcut_personel.clinic_id)
+    return clinic_service.doktorlari_getir(db, klinik_id=get_user_clinic_id(mevcut_personel, db))
 
 
 @router.get("/{doctor_id}", response_model=DoktorCevabi)
@@ -49,7 +50,7 @@ def doktor_detay_getir(
     """
     Doktor detaylarını getirir (Personel veya Admin erişebilir).
     """
-    return clinic_service.doktor_getir(db, klinik_id=mevcut_personel.clinic_id, doktor_id=doctor_id)
+    return clinic_service.doktor_getir(db, klinik_id=get_user_clinic_id(mevcut_personel, db), doktor_id=doctor_id)
 
 
 @router.post("", response_model=DoktorCevabi, status_code=status.HTTP_201_CREATED)
@@ -105,7 +106,7 @@ def doktor_hizmetlerini_listele(
     """
     Doktorun sunduğu hizmetleri listeler.
     """
-    return clinic_service.doktor_hizmetlerini_getir(db, klinik_id=mevcut_personel.clinic_id, doktor_id=doctor_id)
+    return clinic_service.doktor_hizmetlerini_getir(db, klinik_id=get_user_clinic_id(mevcut_personel, db), doktor_id=doctor_id)
 
 
 @router.put("/{doctor_id}/services", response_model=DoktorCevabi)
@@ -137,7 +138,7 @@ def doktor_calisma_planlarini_listele(
     """
     Doktorun çalışma planını listeler.
     """
-    return clinic_service.calisma_planlarini_getir(db, klinik_id=mevcut_personel.clinic_id, doktor_id=doctor_id)
+    return clinic_service.calisma_planlarini_getir(db, klinik_id=get_user_clinic_id(mevcut_personel, db), doktor_id=doctor_id)
 
 
 @router.post("/{doctor_id}/schedules", response_model=CalismaPlaniCevabi, status_code=status.HTTP_201_CREATED)

@@ -295,8 +295,11 @@ def test_doctor_time_off_workflow(client: TestClient, test_db, test_data):
 
 def test_doctor_rbac_restriction(client: TestClient, test_data):
     """
-    Doktor admin uç noktalarına erişemez (403 Forbidden).
+    Doktor admin-only uç noktalarına (ör. personel kullanıcı yönetimi) erişemez (403 Forbidden).
     """
     headers_doc = {"Authorization": f"Bearer {test_data['token_doc_a']}"}
-    res = client.get("/api/v1/admin/clinic", headers=headers_doc)
+    res = client.get("/api/v1/admin/users/staff", headers=headers_doc)
     assert res.status_code == 403
+
+
+

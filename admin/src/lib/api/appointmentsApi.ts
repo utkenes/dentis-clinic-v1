@@ -39,4 +39,27 @@ export const appointmentsApi = {
     const response = await apiClient.patch<Appointment>(`/admin/appointments/${id}/status`, { status });
     return response.data;
   },
+
+  getCalendarEvents: async (params: {
+    start: string;
+    end: string;
+    doctor_id?: number;
+    service_id?: number;
+    room_id?: number;
+    status?: AppointmentStatus;
+  }) => {
+    const response = await apiClient.get('/admin/appointments/calendar', { params });
+    return response.data;
+  },
+
+  getDoctorCalendarEvents: async (params: {
+    start: string;
+    end: string;
+    service_id?: number;
+    room_id?: number;
+  }) => {
+    const response = await apiClient.get('/doctor/calendar', { params });
+    return response.data;
+  },
 };
+
