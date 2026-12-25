@@ -24,6 +24,7 @@ import { FindingFormModal } from './FindingFormModal';
 import { TreatmentPlanModal } from './TreatmentPlanModal';
 import { ClinicalNoteModal } from './ClinicalNoteModal';
 import { ProcedureModal } from './ProcedureModal';
+import { AiRadiologyCariesPanel } from '../clinical-ai/AiRadiologyCariesPanel';
 import {
   Activity,
   FileText,
@@ -188,6 +189,7 @@ export const ClinicalWorkspaceModal: React.FC<ClinicalWorkspaceModalProps> = ({
   const tabs = [
     { id: 'overview', label: 'Genel Bakış' },
     { id: 'odontogram', label: `Odontogram (${findings.length})` },
+    { id: 'ai_radiology', label: '🤖 AI Çürük Tespiti' },
     { id: 'treatment_plans', label: `Tedavi Planları (${plans.length})` },
     { id: 'notes', label: `Klinik Notlar (${notes.length})` },
     { id: 'history', label: 'Klinik Geçmiş (Tarihçe)' },
@@ -329,6 +331,11 @@ export const ClinicalWorkspaceModal: React.FC<ClinicalWorkspaceModalProps> = ({
               />
             )}
           </div>
+        )}
+
+        {/* TAB 2.5: AI RADIOLOGY & CARIES DETECTION */}
+        {activeTab === 'ai_radiology' && (
+          <AiRadiologyCariesPanel patientId={patientId} allowApplyToOdontogram={true} />
         )}
 
         {/* TAB 3: TREATMENT PLANS */}

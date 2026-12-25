@@ -1,0 +1,441 @@
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  aiClinicalApi,
+  CariesAnalysisResponse,
+  DetectedDentalLesion,
+} from '../../lib/api/aiClinicalApi';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
+import { Spinner } from '../../components/ui/Spinner';
+import {
+  Sparkles,
+  Upload,
+  CheckCircle2,
+  Eye,
+  Flame,
+  ScanLine,
+  AlertTriangle,
+  PlusCircle,
+} from 'lucide-react';
+
+interface AiRadiologyCariesPanelProps {
+  patientId?: number;
+  allowApplyToOdontogram?: boolean;
+  onAnalysisComplete?: (analysis: CariesAnalysisResponse) => void;
+}
+
+type ViewLayer = 'annotated' | 'heatmap' | 'clahe' | 'raw';
+
+export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
+  patientId,
+  allowApplyToOdontogram = true,
+  onAnalysisComplete,
+}) => {
+  const queryClient = useQueryClient();
+  const [sensitivity, setSensitivity] = useState<number>(0.55);
+  const [activeLayer, setActiveLayer] = useState<ViewLayer>('annotated');
+  const [rawPreviewUrl, setRawPreviewUrl] = useState<string | null>(null);
+  const [analysis, setAnalysis] = useState<CariesAnalysisResponse | null>(null);
+  const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
+  const [editableTeeth, setEditableTeeth] = useState<Record<string, number>>({});
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const { data: presets = [] } = useQuery({
+    queryKey: ['ai-radiology-presets'],
+    queryFn: () => aiClinicalApi.getRadiologyPresets(),
+  });
+
+  const presetMutation = useMutation({
+    mutationFn: (presetId: string) => aiClinicalApi.analyzePresetRadiograph(presetId, sensitivity),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setRawPreviewUrl(res.raw_image_data_url);
+      setAnalysis(res.analysis);
+      setActiveLayer('annotated');
+      setAppliedIds({});
+      const map: Record<string, number> = {};
+      res.analysis.detections.forEach((d) => {
+        map[d.lesion_id] = d.estimated_tooth_number;
+      });
+      setEditableTeeth(map);
+      if (onAnalysisComplete) onAnalysisComplete(res.analysis);
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.detail || 'Örnek röntgen analizi başarısız oldu.');
+    },
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: (file: File) =>
+      aiClinicalApi.analyzeUploadedDentalImage(file, { sensitivity }),
+    onSuccess: (res) => {
+      setErrorMsg(null);
+      setAnalysis(res);
+      setActiveLayer('annotated');
+      setAppliedIds({});
+      const map: Record<string, number> = {};
+      res.detections.forEach((d) => {
+        map[d.lesion_id] = d.estimated_tooth_number;
+      });
+      setEditableTeeth(map);
+      if (onAnalysisComplete) onAnalysisComplete(res);
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.detail || 'Görüntü analizi sırasında hata oluştu.');
+    },
+  });
+
+  const applyFindingMutation = useMutation({
+    mutationFn: async (lesion: DetectedDentalLesion) => {
+      if (!patientId) throw new Error('Hasta ID bulunamadı.');
+      const targetTooth = editableTeeth[lesion.lesion_id] || lesion.estimated_tooth_number;
+      return aiClinicalApi.applyDetectionToOdontogram(patientId, {
+        tooth_number: targetTooth,
+        finding_type: lesion.finding_type,
+        surface: lesion.estimated_surface,
+        confidence: lesion.confidence,
+        severity_label_tr: lesion.severity_label_tr,
+        recommended_procedure: lesion.recommended_procedure,
+        notes: lesion.clinical_note_suggestion,
+      });
+    },
+    onSuccess: (_, lesion) => {
+      setAppliedIds((prev) => ({ ...prev, [lesion.lesion_id]: true }));
+      if (patientId) {
+        queryClient.invalidateQueries({ queryKey: ['clinical-odontogram', patientId] });
+        queryClient.invalidateQueries({ queryKey: ['clinical-history', patientId] });
+      }
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.detail || 'Bulgu Odontogram şemasına aktarılamadı.');
+    },
+  });
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const objectUrl = URL.createObjectURL(file);
+    setRawPreviewUrl(objectUrl);
+    uploadMutation.mutate(file);
+  };
+
+  const isAnalyzing = presetMutation.isPending || uploadMutation.isPending;
+
+  const displayedImageSrc = (() => {
+    if (!analysis) return rawPreviewUrl;
+    switch (activeLayer) {
+      case 'annotated':
+        return analysis.annotated_image_data_url;
+      case 'heatmap':
+        return analysis.heatmap_image_data_url;
+      case 'clahe':
+        return analysis.clahe_image_data_url;
+      case 'raw':
+        return rawPreviewUrl || analysis.clahe_image_data_url;
+    }
+  })();
+
+  return (
+    <div className="bg-slate-950 text-slate-100 rounded-2xl p-5 border border-slate-800 space-y-5 shadow-lg">
+      {/* Başlık & Algoritma Rozeti */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-sky-400" />
+            <h3 className="text-base font-bold text-white">
+              AI Dental Radyoloji & Çürük Tespit Motoru
+            </h3>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">
+              CLAHE + Black-Hat + NMS
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 mt-1">
+            Bitewing/panoramik röntgen veya ağız içi fotoğrafta mineral kaybı (radyolüsensi) odaklarını
+            tespit eder ve tek tıkla FDI Odontogram şemasına işler.
+          </p>
+        </div>
+
+        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer transition-colors self-start sm:self-auto">
+          <Upload className="w-4 h-4" />
+          <span>Röntgen / Fotoğraf Yükle</span>
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={handleFileSelect}
+            disabled={isAnalyzing}
+          />
+        </label>
+      </div>
+
+      {/* Duyarlılık ve Hazır Kalibrasyon Röntgenleri */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-400 mr-1">
+            Örnek Kalibrasyon Röntgeni:
+          </span>
+          {(presets.length > 0
+            ? presets
+            : [
+                {
+                  preset_id: 'bitewing_molar_caries',
+                  title: 'Bitewing Azı Çürüğü (#16, #46)',
+                },
+                {
+                  preset_id: 'panoramic_deep_pulpitis',
+                  title: 'Derin Pulpa Riski (#36) & Dolgu',
+                },
+                {
+                  preset_id: 'multi_caries_screening',
+                  title: 'Çoklu Çürük Taraması',
+                },
+              ]
+          ).map((preset) => (
+            <button
+              key={preset.preset_id}
+              type="button"
+              onClick={() => presetMutation.mutate(preset.preset_id)}
+              disabled={isAnalyzing}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition-colors disabled:opacity-50"
+            >
+              🦷 {preset.title.split('—')[0].trim()}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs text-slate-400">Duyarlılık:</span>
+          <input
+            type="range"
+            min={0.2}
+            max={0.85}
+            step={0.05}
+            value={sensitivity}
+            onChange={(e) => setSensitivity(parseFloat(e.target.value))}
+            className="w-24 accent-sky-500"
+          />
+          <span className="text-xs font-mono text-sky-300 w-9">
+            %{Math.round(sensitivity * 100)}
+          </span>
+        </div>
+      </div>
+
+      {errorMsg && (
+        <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-700/60 text-rose-200 text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {isAnalyzing && (
+        <div className="py-10 flex flex-col items-center justify-center gap-3 text-slate-300">
+          <Spinner className="w-7 h-7 text-sky-400" />
+          <span className="text-xs font-medium">
+            Bilateral gürültü bastırma, CLAHE kontrast iyileştirme ve morfolojik radyolüsensi analizi çalıştırılıyor...
+          </span>
+        </div>
+      )}
+
+      {/* Analiz Sonucu & Katmanlı Görüntüleyici */}
+      {!isAnalyzing && analysis && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Sol: Çok Katmanlı Radyoloji Görüntüleyici */}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="flex flex-wrap items-center gap-1.5 bg-slate-900 p-1.5 rounded-xl border border-slate-800">
+              <button
+                type="button"
+                onClick={() => setActiveLayer('annotated')}
+                className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  activeLayer === 'annotated'
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <ScanLine className="w-3.5 h-3.5" /> AI Kutular ({analysis.lesion_count})
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveLayer('heatmap')}
+                className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  activeLayer === 'heatmap'
+                    ? 'bg-amber-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5" /> Radyolüsensi Isı Haritası
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveLayer('clahe')}
+                className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  activeLayer === 'clahe'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Eye className="w-3.5 h-3.5" /> CLAHE Filtreli
+              </button>
+              {rawPreviewUrl && (
+                <button
+                  type="button"
+                  onClick={() => setActiveLayer('raw')}
+                  className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                    activeLayer === 'raw'
+                      ? 'bg-slate-700 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  Ham
+                </button>
+              )}
+            </div>
+
+            <div className="relative rounded-xl overflow-hidden bg-black border border-slate-800 flex items-center justify-center min-h-[250px]">
+              {displayedImageSrc && (
+                <img
+                  src={displayedImageSrc}
+                  alt="AI Dental Radyoloji Analizi"
+                  className="max-h-[340px] w-auto object-contain"
+                />
+              )}
+            </div>
+
+            {/* Görüntü İşleme Kalite Metrikleri */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                <p className="text-[10px] text-slate-400">Modalite</p>
+                <p className="text-xs font-bold text-white truncate">
+                  {analysis.quality_metrics.modality === 'xray_radiograph' ? 'X-Ray Röntgen' : 'Ağız İçi RGB'}
+                </p>
+              </div>
+              <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                <p className="text-[10px] text-slate-400">CLAHE Kontrast Artışı</p>
+                <p className="text-xs font-bold text-emerald-400">
+                  +%{analysis.quality_metrics.contrast_gain_percent}
+                </p>
+              </div>
+              <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                <p className="text-[10px] text-slate-400">Mine Kapsamı</p>
+                <p className="text-xs font-bold text-sky-300">
+                  %{analysis.quality_metrics.enamel_coverage_percent}
+                </p>
+              </div>
+              <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                <p className="text-[10px] text-slate-400">İşlem Süresi</p>
+                <p className="text-xs font-bold text-amber-300">
+                  {analysis.processing_time_ms} ms
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Sağ: Tespit Edilen Çürük/Restorasyon Bulguları & Odontogram Aktarımı */}
+          <div className="lg:col-span-5 space-y-3">
+            <div className="p-3.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-300">Klinik Risk Özeti</span>
+                <Badge
+                  variant={
+                    analysis.overall_risk_level === 'HIGH'
+                      ? 'danger'
+                      : analysis.overall_risk_level === 'MODERATE'
+                        ? 'warning'
+                        : 'success'
+                  }
+                >
+                  {analysis.overall_risk_level === 'HIGH'
+                    ? 'YÜKSEK RİSK'
+                    : analysis.overall_risk_level === 'MODERATE'
+                      ? 'ORTA RİSK'
+                      : 'DÜŞÜK RİSK'}
+                </Badge>
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">{analysis.summary_tr}</p>
+            </div>
+
+            <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+              {analysis.detections.length === 0 ? (
+                <div className="p-5 rounded-xl bg-slate-900/60 border border-slate-800 text-center text-xs text-slate-400">
+                  Eşik değerin üzerinde çürük lezyonu saptanmadı. Duyarlılık çubuğunu artırarak tekrar tarayabilirsiniz.
+                </div>
+              ) : (
+                analysis.detections.map((det) => {
+                  const isApplied = !!appliedIds[det.lesion_id];
+                  const toothVal = editableTeeth[det.lesion_id] ?? det.estimated_tooth_number;
+                  const isDeep = det.severity_code === 'D2_D3_DEEP_PULPAL';
+
+                  return (
+                    <div
+                      key={det.lesion_id}
+                      className={`p-3.5 rounded-xl border space-y-2 ${
+                        isDeep
+                          ? 'bg-rose-950/30 border-rose-700/60'
+                          : det.finding_type === 'caries'
+                            ? 'bg-amber-950/25 border-amber-700/50'
+                            : 'bg-sky-950/25 border-sky-700/50'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="text-xs font-bold text-white">
+                            {det.finding_label_tr} ({det.estimated_surface.toUpperCase()})
+                          </span>
+                          <p className="text-[11px] text-slate-300">{det.severity_label_tr}</p>
+                        </div>
+                        <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-slate-800 text-emerald-400">
+                          %{Math.round(det.confidence * 100)} Güven
+                        </span>
+                      </div>
+
+                      <p className="text-[11px] text-sky-300 font-medium">
+                        Önerilen Müdahale: {det.recommended_procedure}
+                      </p>
+
+                      {allowApplyToOdontogram && patientId && (
+                        <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-slate-400">FDI Diş #:</span>
+                            <input
+                              type="number"
+                              min={11}
+                              max={85}
+                              value={toothVal}
+                              onChange={(e) =>
+                                setEditableTeeth((prev) => ({
+                                  ...prev,
+                                  [det.lesion_id]: Number(e.target.value),
+                                }))
+                              }
+                              className="w-14 px-2 py-1 text-xs font-bold rounded-md bg-slate-900 border border-slate-700 text-white"
+                            />
+                          </div>
+
+                          {isApplied ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400">
+                              <CheckCircle2 className="w-4 h-4" /> Odontogram'a İşlendi
+                            </span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              onClick={() => applyFindingMutation.mutate(det)}
+                              disabled={applyFindingMutation.isPending}
+                              className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs py-1 px-2.5 gap-1"
+                            >
+                              <PlusCircle className="w-3.5 h-3.5" />
+                              <span>Odontogram'a İşle</span>
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

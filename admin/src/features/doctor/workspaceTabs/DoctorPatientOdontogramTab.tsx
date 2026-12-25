@@ -6,7 +6,8 @@ import { OdontogramChart } from '../../patients/OdontogramChart';
 import { FindingFormModal } from '../../patients/FindingFormModal';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
-import { Plus, ShieldAlert } from 'lucide-react';
+import { AiRadiologyCariesPanel } from '../../clinical-ai/AiRadiologyCariesPanel';
+import { Plus, ShieldAlert, Sparkles } from 'lucide-react';
 
 interface DoctorPatientOdontogramTabProps {
   patientId: number;
@@ -16,6 +17,7 @@ export const DoctorPatientOdontogramTab: React.FC<DoctorPatientOdontogramTabProp
   const queryClient = useQueryClient();
   const [selectedTooth, setSelectedTooth] = useState<number>(16);
   const [isFindingModalOpen, setIsFindingModalOpen] = useState<boolean>(false);
+  const [showAiPanel, setShowAiPanel] = useState<boolean>(true);
 
   const { data: findings = [], isLoading, isError, error } = useQuery({
     queryKey: ['clinical-odontogram', patientId],
@@ -67,14 +69,28 @@ export const DoctorPatientOdontogramTab: React.FC<DoctorPatientOdontogramTabProp
             Hastanın tüm diş durumlarını inceleyin, yeni bulgu ekleyin veya mevcut kaydı güncelleyin.
           </p>
         </div>
-        <Button
-          onClick={() => setIsFindingModalOpen(true)}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          <span>+ Yeni Bulgu Ekle (Diş #{selectedTooth})</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button
+            variant={showAiPanel ? 'primary' : 'outline'}
+            onClick={() => setShowAiPanel(!showAiPanel)}
+            className="gap-1.5"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{showAiPanel ? 'AI Radyolojiyi Gizle' : 'AI Çürük Tespiti'}</span>
+          </Button>
+          <Button
+            onClick={() => setIsFindingModalOpen(true)}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>+ Yeni Bulgu Ekle (Diş #{selectedTooth})</span>
+          </Button>
+        </div>
       </div>
+
+      {showAiPanel && (
+        <AiRadiologyCariesPanel patientId={patientId} allowApplyToOdontogram={true} />
+      )}
 
       <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
         <OdontogramChart

@@ -1,0 +1,185 @@
+import { apiClient } from './axios';
+import { ToothFinding } from '../../types/clinical';
+
+export interface BoundingBoxNorm {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface DetectedDentalLesion {
+  lesion_id: string;
+  estimated_tooth_number: number;
+  finding_type: 'caries' | 'filling' | 'root_canal' | 'extraction_required' | 'fracture';
+  finding_label_tr: string;
+  severity_code:
+    | 'E1_E2_ENAMEL'
+    | 'D1_SUPERFICIAL_DENTIN'
+    | 'D2_D3_DEEP_PULPAL'
+    | 'RESTORATION_PRESENT';
+  severity_label_tr: string;
+  estimated_surface: 'occlusal' | 'mesial' | 'distal' | 'buccal' | 'lingual';
+  confidence: number;
+  radiolucency_Drop_percent: number;
+  recommended_procedure: string;
+  clinical_note_suggestion: string;
+  bbox: BoundingBoxNorm;
+}
+
+export interface ImageQualityMetrics {
+  width: number;
+  height: number;
+  modality: 'xray_radiograph' | 'intraoral_photo';
+  modality_label_tr: string;
+  raw_contrast_std: number;
+  clahe_contrast_std: number;
+  contrast_gain_percent: number;
+  enamel_coverage_percent: number;
+}
+
+export interface CariesAnalysisResponse {
+  analysis_id: string;
+  pipeline_version: string;
+  processing_time_ms: number;
+  quality_metrics: ImageQualityMetrics;
+  lesion_count: number;
+  caries_count: number;
+  overall_risk_level: 'LOW' | 'MODERATE' | 'HIGH';
+  summary_tr: string;
+  detections: DetectedDentalLesion[];
+  clahe_image_data_url: string;
+  heatmap_image_data_url: string;
+  annotated_image_data_url: string;
+}
+
+export interface SampleRadiographPreset {
+  preset_id: string;
+  title: string;
+  description: string;
+  modality: string;
+  expected_focus_teeth: number[];
+}
+
+export interface PresetAnalysisResponse {
+  preset_id: string;
+  raw_image_data_url: string;
+  analysis: CariesAnalysisResponse;
+}
+
+export interface ApplyDetectionPayload {
+  tooth_number: number;
+  finding_type: string;
+  surface?: string;
+  confidence?: number;
+  severity_label_tr?: string;
+  recommended_procedure?: string;
+  notes?: string;
+}
+
+export interface PatientClinicalContextSummary {
+  patient_id: number;
+  full_name: string;
+  active_findings_count: number;
+  active_caries_teeth: number[];
+  recent_procedures: string[];
+  active_medications: string[];
+  known_allergies?: string | null;
+  medical_alerts: string[];
+  upcoming_appointment_date?: string | null;
+  last_procedure_date?: string | null;
+}
+
+export interface ProbableConditionItem {
+  condition_name: string;
+  probability_percent: number;
+  rationale: string;
+}
+
+export interface ClinicalAssistantRequest {
+  mode: 'PRE_VISIT' | 'POST_VISIT';
+  message: string;
+  selected_symptoms?: string[];
+  pain_scale?: number;
+  symptom_duration_days?: number;
+  attached_caries_count?: number;
+  attached_highest_severity?: string;
+}
+
+export interface ClinicalAssistantResponse {
+  mode: 'PRE_VISIT' | 'POST_VISIT';
+  urgency_score: number;
+  triage_level: 'ROUTINE' | 'PRIORITY_48H' | 'URGENT_SAME_DAY' | 'EMERGENCY_IMMEDIATE';
+  triage_badge_tr: string;
+  recommended_department: string;
+  assistant_reply_tr: string;
+  action_checklist: string[];
+  red_flag_alerts: string[];
+  probable_conditions: ProbableConditionItem[];
+  patient_context: PatientClinicalContextSummary;
+}
+
+export const aiClinicalApi = {
+  getRadiologyPresets: async (): Promise<SampleRadiographPreset[]> => {
+    const res = await apiClient.get<SampleRadiographPreset[]>('/ai/radiology/presets');
+    return res.data;
+  },
+
+  analyzePresetRadiograph: async (
+    presetId: string,
+    sensitivity = 0.5
+  ): Promise<PresetAnalysisResponse> => {
+    const res = await apiClient.post<PresetAnalysisResponse>(
+      `/ai/radiology/analyze-preset/${presetId}?sensitivity=${sensitivity}`
+    );
+    return res.data;
+  },
+
+  analyzeUploadedDentalImage: async (
+    file: File,
+    options?: { hintToothNumber?: number; sensitivity?: number }
+  ): Promise<CariesAnalysisResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (options?.hintToothNumber) {
+      formData.append('hint_tooth_number', String(options.hintToothNumber));
+    }
+    formData.append('sensitivity', String(options?.sensitivity ?? 0.5));
+
+    const res = await apiClient.post<CariesAnalysisResponse>('/ai/radiology/analyze', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data;
+  },
+
+  applyDetectionToOdontogram: async (
+    patientId: number,
+    payload: ApplyDetectionPayload
+  ): Promise<ToothFinding> => {
+    const res = await apiClient.post<ToothFinding>(
+      `/ai/patients/${patientId}/apply-finding`,
+      payload
+    );
+    return res.data;
+  },
+
+  getPatientClinicalContext: async (patientId?: number): Promise<PatientClinicalContextSummary> => {
+    const query = patientId ? `?patient_id=${patientId}` : '';
+    const res = await apiClient.get<PatientClinicalContextSummary>(
+      `/ai/patient/clinical-context${query}`
+    );
+    return res.data;
+  },
+
+  askClinicalAssistant: async (
+    payload: ClinicalAssistantRequest,
+    patientId?: number
+  ): Promise<ClinicalAssistantResponse> => {
+    const query = patientId ? `?patient_id=${patientId}` : '';
+    const res = await apiClient.post<ClinicalAssistantResponse>(
+      `/ai/patient/assistant${query}`,
+      payload
+    );
+    return res.data;
+  },
+};
