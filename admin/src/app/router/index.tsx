@@ -63,6 +63,7 @@ import { DoctorChairsideWorkspacePage } from '../../pages/doctor/DoctorChairside
 
 import { PatientPrescriptionsPage } from '../../pages/patient/PatientPrescriptionsPage';
 import { PatientInstructionsPage } from '../../pages/patient/PatientInstructionsPage';
+import { PatientAiAssistantPage } from '../../pages/patient/PatientAiAssistantPage';
 
 import { Spinner } from '../../components/ui/Spinner';
 import { UserRole } from '../../types';
@@ -269,6 +270,7 @@ export const AppRouter: React.FC = () => {
           }
         >
           <Route path="/patient" element={<PatientDashboardPage />} />
+          <Route path="/patient/ai-assistant" element={<PatientAiAssistantPage />} />
           <Route path="/patient/book" element={<PatientBookAppointmentPage />} />
           <Route path="/patient/appointments" element={<PatientAppointmentsPage />} />
           <Route path="/patient/appointments/:appointmentId/intake" element={<PatientIntakeFormPage />} />

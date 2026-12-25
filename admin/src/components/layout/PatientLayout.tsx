@@ -14,6 +14,7 @@ import {
   FileCheck,
   Pill,
   BookOpen,
+  Bot,
 } from 'lucide-react';
 import { useAuth } from '../../lib/auth/AuthContext';
 
@@ -29,6 +30,7 @@ export const PatientLayout: React.FC = () => {
 
   const navItems = [
     { label: 'Ana Sayfa', path: '/patient', icon: Home },
+    { label: 'AI Klinik Asistan', path: '/patient/ai-assistant', icon: Bot },
     { label: 'Randevu Al', path: '/patient/book', icon: CalendarPlus },
     { label: 'Randevularım', path: '/patient/appointments', icon: Calendar },
     { label: 'Reçetelerim', path: '/patient/prescriptions', icon: Pill },

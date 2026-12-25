@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarPlus, Calendar, Clock, ChevronRight, AlertCircle } from 'lucide-react';
+import { CalendarPlus, Calendar, Clock, ChevronRight, AlertCircle, Bot, Sparkles } from 'lucide-react';
 
 import { useAuth } from '../../lib/auth/AuthContext';
 import { appointmentsApi } from '../../lib/api/appointmentsApi';
@@ -64,6 +64,29 @@ export const PatientDashboardPage: React.FC = () => {
           <span>{error}</span>
         </div>
       )}
+
+      {/* AI Klinik Triyaj & Bakım Asistanı Hızlı Erişim Kartı */}
+      <div className="bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 rounded-2xl p-6 text-white border border-sky-800/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-300 bg-sky-500/20 px-2.5 py-0.5 rounded-full">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>YENİ • AI Diş Çürük Ön-Tarama & Klinik Triyaj</span>
+          </div>
+          <h2 className="text-lg font-bold flex items-center gap-2">
+            <Bot className="w-5 h-5 text-sky-400" />
+            Muayene Öncesi & Sonrası Akıllı Klinik Asistanım
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-300 max-w-2xl">
+            Şikayetlerinizi ve diş röntgeni/fotoğrafınızı muayene öncesinde taratıp aciliyet skorunuzu öğrenin veya yapılan tedavinize özel iyileşme rehberliği alın.
+          </p>
+        </div>
+        <Button
+          onClick={() => navigate('/patient/ai-assistant')}
+          className="bg-sky-500 hover:bg-sky-400 text-white font-bold shrink-0 self-start sm:self-center"
+        >
+          AI Asistanı Aç →
+        </Button>
+      </div>
 
       {/* Summary Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
