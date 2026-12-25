@@ -1,0 +1,250 @@
+"""
+Phase 20: AI Radyoloji (CLAHE + Morfolojik Çürük Tespiti), Otomatik Odontogram Aktarımı
+ve Hasta Profili Duyarlı Muayene Öncesi/Sonrası Klinik Triyaj Asistanı Testleri.
+"""
+
+from datetime import datetime, timezone
+
+from app.core.security import erisim_tokeni_olustur
+from app.models.appointment import Appointment, AppointmentStatus
+from app.models.clinical import ClinicalProcedure, ClinicalRecord, ToothFinding
+from app.models.doctor import Doctor
+from app.models.patient_intake import IntakeStatus, PatientIntake
+from app.models.service import Service
+from app.services.ai_caries_service import generate_sample_radiograph_bytes
+
+
+def _auth_header(user):
+    token = erisim_tokeni_olustur(
+        veri={
+            "sub": str(user.id),
+            "role": user.role.value,
+            "clinic_id": user.clinic_id,
+            "auth_version": getattr(user, "auth_version", 1),
+        }
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_ai_radiology_presets_and_multipart_caries_analysis(client, ornek_kullanicilar):
+    """
+    1. Gerçek OpenCV CLAHE + Black-Hat + NMS boru hattının hem hazır kalibrasyon
+       röntgenlerinde hem de multipart dosya yüklemesinde çürük tespit ettiğini doğrular.
+    """
+    admin_a = ornek_kullanicilar["admin_a"]
+    headers = _auth_header(admin_a)
+
+    presets_resp = client.get("/api/v1/ai/radiology/presets", headers=headers)
+    assert presets_resp.status_code == 200
+    presets = presets_resp.json()
+    assert len(presets) >= 3
+
+    # Hazır röntgen analizi
+    preset_run = client.post(
+        "/api/v1/ai/radiology/analyze-preset/panoramic_deep_pulpitis",
+        headers=headers,
+    )
+    assert preset_run.status_code == 200
+    payload = preset_run.json()
+    assert payload["raw_image_data_url"].startswith("data:image/png;base64,")
+    analysis = payload["analysis"]
+    assert analysis["caries_count"] >= 1
+    assert analysis["quality_metrics"]["modality"] == "xray_radiograph"
+    assert analysis["clahe_image_data_url"].startswith("data:image/png;base64,")
+    assert analysis["heatmap_image_data_url"].startswith("data:image/png;base64,")
+    assert analysis["annotated_image_data_url"].startswith("data:image/png;base64,")
+
+    # Multipart gerçek PNG yükleme analizi
+    sample_png = generate_sample_radiograph_bytes("bitewing_molar_caries")
+    upload_resp = client.post(
+        "/api/v1/ai/radiology/analyze",
+        headers=headers,
+        files={"file": ("bitewing.png", sample_png, "image/png")},
+        data={"sensitivity": "0.55"},
+    )
+    assert upload_resp.status_code == 200
+    up_data = upload_resp.json()
+    assert up_data["caries_count"] >= 1
+    assert len(up_data["detections"]) >= 1
+    first_det = up_data["detections"][0]
+    assert 11 <= first_det["estimated_tooth_number"] <= 48
+    assert 0.5 <= first_det["confidence"] <= 1.0
+
+
+def test_apply_ai_detection_to_odontogram_and_tenant_isolation(client, ornek_kullanicilar):
+    """
+    2. Doktor/personelin onayladığı AI çürük bulgusunun doğrudan hastanın Odontogram
+       kaydına yazıldığını ve farklı klinik erişiminin 403 ile engellendiğini doğrular.
+    """
+    admin_a = ornek_kullanicilar["admin_a"]
+    admin_b = ornek_kullanicilar["admin_b"]
+    hasta_a = ornek_kullanicilar["hasta_a"]
+    hasta_a_prof = ornek_kullanicilar["hasta_a_profili"]
+
+    apply_body = {
+        "tooth_number": 36,
+        "finding_type": "caries",
+        "surface": "occlusal",
+        "confidence": 0.91,
+        "severity_label_tr": "Derin Dentin Çürüğü / Pulpa Riski (D2-D3)",
+        "recommended_procedure": "Kanal Tedavisi (Endodonti)",
+    }
+
+    # Farklı klinik 403 almalı
+    forbidden_clinic = client.post(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/apply-finding",
+        json=apply_body,
+        headers=_auth_header(admin_b),
+    )
+    assert forbidden_clinic.status_code == 403
+
+    # Hasta kendi Odontogram'ına bulgu yazamamalı (403)
+    forbidden_patient = client.post(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/apply-finding",
+        json=apply_body,
+        headers=_auth_header(hasta_a),
+    )
+    assert forbidden_patient.status_code == 403
+
+    # Yetkili personel/doktor onayladığında 201 dönmeli ve Odontogram'da görünmeli
+    ok_resp = client.post(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/apply-finding",
+        json=apply_body,
+        headers=_auth_header(admin_a),
+    )
+    assert ok_resp.status_code == 201
+    finding = ok_resp.json()
+    assert finding["tooth_number"] == 36
+    assert finding["finding_type"] == "caries"
+    assert "91%" in finding["notes"] or "%91" in finding["notes"]
+
+    odontogram_resp = client.get(
+        f"/api/v1/admin/patients/{hasta_a_prof.id}/odontogram",
+        headers=_auth_header(admin_a),
+    )
+    assert odontogram_resp.status_code == 200
+    teeth = [f["tooth_number"] for f in odontogram_resp.json()]
+    assert 36 in teeth
+
+
+def test_profile_aware_pre_and_post_visit_clinical_assistant(client, test_db, ornek_kullanicilar):
+    """
+    3. Hasta profili (isim, Odontogram aktif çürüğü, Penisilin alerjisi ve yapılan çekim işlemi)
+       ile muayene öncesi (PRE_VISIT) ve muayene sonrası (POST_VISIT) triyaj asistanını doğrular.
+    """
+    hasta_a_user = ornek_kullanicilar["hasta_a"]
+    hasta_b_user = ornek_kullanicilar["hasta_b"]
+    admin_a = ornek_kullanicilar["admin_a"]
+    hasta_a_prof = ornek_kullanicilar["hasta_a_profili"]
+
+    # Hastaya aktif #16 çürük, Penisilin alerjisi ve #48 Cerrahi Diş Çekimi geçmişi ekle
+    rec = ClinicalRecord(clinic_id=hasta_a_prof.clinic_id, patient_id=hasta_a_prof.id)
+    test_db.add(rec)
+    test_db.flush()
+
+    test_db.add(
+        ToothFinding(
+            clinic_id=hasta_a_prof.clinic_id,
+            patient_id=hasta_a_prof.id,
+            clinical_record_id=rec.id,
+            tooth_number=16,
+            finding_type="caries",
+            surface="occlusal",
+            notes="Derin oklüzal çürük",
+            created_by_user_id=admin_a.id,
+        )
+    )
+    test_db.add(
+        ClinicalProcedure(
+            clinic_id=hasta_a_prof.clinic_id,
+            patient_id=hasta_a_prof.id,
+            clinical_record_id=rec.id,
+            tooth_number=48,
+            procedure_name="Cerrahi 20 Yaş Diş Çekimi",
+            performed_at=datetime.now(timezone.utc),
+            performed_by_user_id=admin_a.id,
+        )
+    )
+
+    doc = Doctor(
+        clinic_id=hasta_a_prof.clinic_id,
+        first_name="Selin",
+        last_name="Kaya",
+        specialty="Cerrahi",
+        is_active=True,
+    )
+    srv = Service(
+        clinic_id=hasta_a_prof.clinic_id,
+        name="Muayene",
+        duration_minutes=30,
+        is_active=True,
+    )
+    test_db.add_all([doc, srv])
+    test_db.flush()
+
+    app_row = Appointment(
+        clinic_id=hasta_a_prof.clinic_id,
+        patient_id=hasta_a_prof.id,
+        doctor_id=doc.id,
+        service_id=srv.id,
+        start_datetime=datetime.now(timezone.utc),
+        end_datetime=datetime.now(timezone.utc),
+        status=AppointmentStatus.CONFIRMED,
+    )
+    test_db.add(app_row)
+    test_db.flush()
+
+    test_db.add(
+        PatientIntake(
+            clinic_id=hasta_a_prof.clinic_id,
+            patient_id=hasta_a_prof.id,
+            appointment_id=app_row.id,
+            status=IntakeStatus.COMPLETED,
+            allergies="Penisilin Alerjisi",
+            medical_history="Tip 2 Diyabet",
+        )
+    )
+    test_db.commit()
+
+    # A) Muayene Öncesi (PRE_VISIT): Gece zonklayan ağrı + şişlik + AI derin çürük
+    pre_resp = client.post(
+        "/api/v1/ai/patient/assistant",
+        headers=_auth_header(hasta_a_user),
+        json={
+            "mode": "PRE_VISIT",
+            "message": "Gece uykudan uyandıran zonklama ve yanağımda hafif şişlik var",
+            "pain_scale": 8,
+            "attached_caries_count": 1,
+            "attached_highest_severity": "D2_D3_DEEP_PULPAL",
+        },
+    )
+    assert pre_resp.status_code == 200
+    pre_data = pre_resp.json()
+    assert pre_data["urgency_score"] >= 75
+    assert pre_data["triage_level"] == "EMERGENCY_IMMEDIATE"
+    assert "Ali Can" in pre_data["assistant_reply_tr"]
+    assert 16 in pre_data["patient_context"]["active_caries_teeth"]
+    assert any("Penisilin" in flag for flag in pre_data["red_flag_alerts"])
+
+    # B) Muayene Sonrası (POST_VISIT): Çekim sonrası durmayan kanama
+    post_resp = client.post(
+        "/api/v1/ai/patient/assistant",
+        headers=_auth_header(hasta_a_user),
+        json={
+            "mode": "POST_VISIT",
+            "message": "Çekim yerimde kanama durmuyor, tükürdükçe kan geliyor",
+            "pain_scale": 6,
+        },
+    )
+    assert post_resp.status_code == 200
+    post_data = post_resp.json()
+    assert post_data["urgency_score"] >= 65
+    assert any("gazlı bez" in flag.lower() for flag in post_data["red_flag_alerts"])
+    assert any("Diş #48" in p for p in post_data["patient_context"]["recent_procedures"])
+
+    # C) Başka bir hasta (Hasta B) Hasta A'nın patient_id'sini sorgulayamamalı (403)
+    cross_resp = client.get(
+        f"/api/v1/ai/patient/clinical-context?patient_id={hasta_a_prof.id}",
+        headers=_auth_header(hasta_b_user),
+    )
+    assert cross_resp.status_code == 403

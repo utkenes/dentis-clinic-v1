@@ -64,10 +64,12 @@ from app.api.v1.endpoints import (
     admin_communication_templates,
     admin_communication_settings,
     patient_communications,
+    ai_clinical,
 )
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
+api_router.include_router(ai_clinical.router, prefix="/ai", tags=["AI Radiology & Clinical Assistant"])
 api_router.include_router(admin_security.router, prefix="/admin/settings", tags=["Admin Security Settings"])
 api_router.include_router(admin_analytics.router, prefix="/admin/analytics", tags=["Admin Clinic Analytics"])
 api_router.include_router(doctor_analytics.router, prefix="/doctor", tags=["Doctor Personal Analytics"])

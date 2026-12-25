@@ -1,0 +1,122 @@
+"""
+AI Radyoloji / Diş Çürük Tespiti ve Hasta Profili Duyarlı Klinik Triyaj Asistanı Şemaları.
+"""
+
+from typing import List, Optional, Literal
+from pydantic import BaseModel, Field
+
+
+class BoundingBoxNorm(BaseModel):
+    x: float = Field(..., ge=0.0, le=1.0, description="Normalize sol üst X (0..1)")
+    y: float = Field(..., ge=0.0, le=1.0, description="Normalize sol üst Y (0..1)")
+    w: float = Field(..., ge=0.0, le=1.0, description="Normalize genişlik (0..1)")
+    h: float = Field(..., ge=0.0, le=1.0, description="Normalize yükseklik (0..1)")
+
+
+class DetectedDentalLesion(BaseModel):
+    lesion_id: str
+    estimated_tooth_number: int = Field(..., ge=11, le=85, description="Tahmini FDI diş numarası")
+    finding_type: Literal["caries", "filling", "root_canal", "extraction_required", "fracture"]
+    finding_label_tr: str
+    severity_code: Literal[
+        "E1_E2_ENAMEL",
+        "D1_SUPERFICIAL_DENTIN",
+        "D2_D3_DEEP_PULPAL",
+        "RESTORATION_PRESENT",
+    ]
+    severity_label_tr: str
+    estimated_surface: Literal["occlusal", "mesial", "distal", "buccal", "lingual"]
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    radiolucency_Drop_percent: float = Field(..., ge=0.0, le=100.0)
+    recommended_procedure: str
+    clinical_note_suggestion: str
+    bbox: BoundingBoxNorm
+
+
+class ImageQualityMetrics(BaseModel):
+    width: int
+    height: int
+    modality: Literal["xray_radiograph", "intraoral_photo"]
+    modality_label_tr: str
+    raw_contrast_std: float
+    clahe_contrast_std: float
+    contrast_gain_percent: float
+    enamel_coverage_percent: float
+
+
+class CariesAnalysisResponse(BaseModel):
+    analysis_id: str
+    pipeline_version: str
+    processing_time_ms: float
+    quality_metrics: ImageQualityMetrics
+    lesion_count: int
+    caries_count: int
+    overall_risk_level: Literal["LOW", "MODERATE", "HIGH"]
+    summary_tr: str
+    detections: List[DetectedDentalLesion]
+    clahe_image_data_url: str
+    heatmap_image_data_url: str
+    annotated_image_data_url: str
+
+
+class SampleRadiographPreset(BaseModel):
+    preset_id: str
+    title: str
+    description: str
+    modality: str
+    expected_focus_teeth: List[int]
+
+
+class ApplyDetectionToOdontogramRequest(BaseModel):
+    tooth_number: int = Field(..., ge=11, le=85)
+    finding_type: str = Field(default="caries")
+    surface: Optional[str] = Field(default="occlusal")
+    confidence: Optional[float] = Field(default=None)
+    severity_label_tr: Optional[str] = Field(default=None)
+    recommended_procedure: Optional[str] = Field(default=None)
+    notes: Optional[str] = Field(default=None)
+
+
+class ClinicalAssistantMessageRequest(BaseModel):
+    mode: Literal["PRE_VISIT", "POST_VISIT"] = Field(
+        default="PRE_VISIT",
+        description="Muayene öncesi triyaj veya muayene sonrası bakım modu",
+    )
+    message: str = Field(..., min_length=2, max_length=2000)
+    selected_symptoms: List[str] = Field(default_factory=list)
+    pain_scale: Optional[int] = Field(default=None, ge=0, le=10)
+    symptom_duration_days: Optional[int] = Field(default=None, ge=0, le=365)
+    attached_caries_count: Optional[int] = Field(default=None, ge=0)
+    attached_highest_severity: Optional[str] = Field(default=None)
+
+
+class PatientClinicalContextSummary(BaseModel):
+    patient_id: int
+    full_name: str
+    active_findings_count: int
+    active_caries_teeth: List[int]
+    recent_procedures: List[str]
+    active_medications: List[str]
+    known_allergies: Optional[str] = None
+    medical_alerts: List[str]
+    upcoming_appointment_date: Optional[str] = None
+    last_procedure_date: Optional[str] = None
+
+
+class ProbableConditionItem(BaseModel):
+    condition_name: str
+    probability_percent: int
+    rationale: str
+
+
+class ClinicalAssistantResponse(BaseModel):
+    mode: Literal["PRE_VISIT", "POST_VISIT"]
+    urgency_score: int = Field(..., ge=0, le=100)
+    triage_level: Literal["ROUTINE", "PRIORITY_48H", "URGENT_SAME_DAY", "EMERGENCY_IMMEDIATE"]
+    triage_badge_tr: str
+    recommended_department: str
+    assistant_reply_tr: str
+    action_checklist: List[str]
+    red_flag_alerts: List[str]
+    probable_conditions: List[ProbableConditionItem]
+    patient_context: PatientClinicalContextSummary
