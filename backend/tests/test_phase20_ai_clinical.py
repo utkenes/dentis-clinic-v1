@@ -248,3 +248,75 @@ def test_profile_aware_pre_and_post_visit_clinical_assistant(client, test_db, or
         headers=_auth_header(hasta_b_user),
     )
     assert cross_resp.status_code == 403
+
+    # D) Phase 21: Kalıcı Triyaj Geçmişi (AiTriageLog) hekim tarafından görüntülenip incelendi işaretlenebilmeli
+    logs_resp = client.get(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/triage-logs",
+        headers=_auth_header(admin_a),
+    )
+    assert logs_resp.status_code == 200
+    logs = logs_resp.json()
+    assert len(logs) >= 2
+    assert logs[0]["mode"] == "POST_VISIT"
+    assert logs[0]["is_reviewed_by_doctor"] is False
+
+    review_resp = client.patch(
+        f"/api/v1/ai/triage-logs/{logs[0]['id']}/review",
+        headers=_auth_header(admin_a),
+    )
+    assert review_resp.status_code == 200
+    assert review_resp.json()["is_reviewed_by_doctor"] is True
+
+
+def test_phase21_ai_priority_scheduled_treatment_plan_generator(client, ornek_kullanicilar):
+    """
+    4. Çoklu AI çürük bulgularının klinik öncelik algoritmasıyla (Faz I Endodonti #36 ->
+       Faz II Restoratif #15 -> Faz III Koruyucu #44) doğru sırayla Tedavi Planına ve
+       Odontogram'a dönüştürüldüğünü doğrular.
+    """
+    admin_a = ornek_kullanicilar["admin_a"]
+    hasta_a_prof = ornek_kullanicilar["hasta_a_profili"]
+
+    # Karışık sırayla (önce E1 mine, sonra D1 dentin, en son D2-D3 derin pulpal) gönderiyoruz
+    gen_resp = client.post(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/generate-treatment-plan",
+        headers=_auth_header(admin_a),
+        json={
+            "sync_odontogram_findings": True,
+            "detections": [
+                {
+                    "tooth_number": 44,
+                    "finding_type": "caries",
+                    "surface": "occlusal",
+                    "severity_code": "E1_E2_ENAMEL",
+                    "confidence": 0.78,
+                },
+                {
+                    "tooth_number": 15,
+                    "finding_type": "caries",
+                    "surface": "distal",
+                    "severity_code": "D1_SUPERFICIAL_DENTIN",
+                    "confidence": 0.85,
+                },
+                {
+                    "tooth_number": 36,
+                    "finding_type": "caries",
+                    "surface": "occlusal",
+                    "severity_code": "D2_D3_DEEP_PULPAL",
+                    "confidence": 0.94,
+                },
+            ],
+        },
+    )
+    assert gen_resp.status_code == 201
+    plan_data = gen_resp.json()
+    assert plan_data["scheduled_items_count"] == 3
+    assert plan_data["created_findings_count"] == 3
+    assert plan_data["total_estimated_cost"] > 0
+
+    # 1. sırada mutlaka en acil olan #36 (D2-D3 Pulpa/Kanal), son sırada #44 (E1-E2 Koruyucu) olmalı!
+    steps = plan_data["steps"]
+    assert [s["tooth_number"] for s in steps] == [36, 15, 44]
+    assert "Faz I" in steps[0]["clinical_phase_tr"]
+    assert "Faz III" in steps[2]["clinical_phase_tr"]
+

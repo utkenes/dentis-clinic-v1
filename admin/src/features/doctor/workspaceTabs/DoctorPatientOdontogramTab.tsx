@@ -7,6 +7,7 @@ import { FindingFormModal } from '../../patients/FindingFormModal';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
 import { AiRadiologyCariesPanel } from '../../clinical-ai/AiRadiologyCariesPanel';
+import { DoctorPatientTriageHistoryCard } from '../../clinical-ai/DoctorPatientTriageHistoryCard';
 import { Plus, ShieldAlert, Sparkles } from 'lucide-react';
 
 interface DoctorPatientOdontogramTabProps {
@@ -91,6 +92,8 @@ export const DoctorPatientOdontogramTab: React.FC<DoctorPatientOdontogramTabProp
       {showAiPanel && (
         <AiRadiologyCariesPanel patientId={patientId} allowApplyToOdontogram={true} />
       )}
+
+      <DoctorPatientTriageHistoryCard patientId={patientId} />
 
       <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
         <OdontogramChart

@@ -61,6 +61,7 @@ from app.models.communication import (
     CommunicationMessageStatus,
     AutomationEventType,
 )
+from app.models.ai_triage import AiTriageLog
 
 __all__ = [
     "Base",
@@ -140,6 +141,7 @@ __all__ = [
     "CommunicationChannel",
     "CommunicationMessageStatus",
     "AutomationEventType",
+    "AiTriageLog",
 ]
 
 

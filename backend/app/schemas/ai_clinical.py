@@ -71,10 +71,64 @@ class ApplyDetectionToOdontogramRequest(BaseModel):
     tooth_number: int = Field(..., ge=11, le=85)
     finding_type: str = Field(default="caries")
     surface: Optional[str] = Field(default="occlusal")
+    severity_code: Optional[str] = Field(default=None)
     confidence: Optional[float] = Field(default=None)
     severity_label_tr: Optional[str] = Field(default=None)
     recommended_procedure: Optional[str] = Field(default=None)
     notes: Optional[str] = Field(default=None)
+
+
+class GenerateAiTreatmentPlanRequest(BaseModel):
+    plan_title: Optional[str] = Field(
+        default=None,
+        max_length=255,
+        description="Özel tedavi planı başlığı (boş bırakılırsa otomatik üretilir)",
+    )
+    sync_odontogram_findings: bool = Field(
+        default=True,
+        description="Tedavi planı üretilirken eksik çürük bulgularını Odontogram'a otomatik işle",
+    )
+    detections: List[ApplyDetectionToOdontogramRequest] = Field(..., min_length=1)
+
+
+class ScheduledPlanStepSummary(BaseModel):
+    sequence_order: int
+    tooth_number: int
+    clinical_phase_tr: str
+    procedure_name: str
+    priority_score: float
+    estimated_cost: float
+    matched_service_id: Optional[int] = None
+
+
+class GenerateAiTreatmentPlanResponse(BaseModel):
+    treatment_plan_id: int
+    plan_title: str
+    status: str
+    created_findings_count: int
+    scheduled_items_count: int
+    total_estimated_cost: float
+    scheduling_rationale_tr: str
+    steps: List[ScheduledPlanStepSummary]
+
+
+class AiTriageLogResponse(BaseModel):
+    id: int
+    clinic_id: int
+    patient_id: int
+    mode: str
+    patient_message: str
+    pain_scale: Optional[int] = None
+    urgency_score: int
+    triage_level: str
+    triage_badge_tr: str
+    recommended_department: str
+    assistant_reply_tr: str
+    red_flag_alerts: List[str]
+    probable_conditions: List[str]
+    attached_caries_count: Optional[int] = None
+    is_reviewed_by_doctor: bool
+    created_at: str
 
 
 class ClinicalAssistantMessageRequest(BaseModel):

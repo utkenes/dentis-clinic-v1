@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/mobile_web_container.dart';
 import 'home_screen.dart';
 import '../appointments/my_appointments_screen.dart';
+import '../ai_assistant/ai_assistant_screen.dart';
 import '../profile/profile_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -25,6 +26,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final List<Widget> _screens = const [
     HomeScreen(),
     MyAppointmentsScreen(),
+    AiAssistantScreen(),
     ProfileScreen(),
   ];
 
@@ -53,6 +55,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               icon: Icon(Icons.calendar_today_outlined),
               selectedIcon: Icon(Icons.calendar_today),
               label: 'Randevularım',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.smart_toy_outlined),
+              selectedIcon: Icon(Icons.smart_toy),
+              label: 'AI Asistan',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),

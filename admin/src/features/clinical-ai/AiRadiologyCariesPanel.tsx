@@ -4,6 +4,7 @@ import {
   aiClinicalApi,
   CariesAnalysisResponse,
   DetectedDentalLesion,
+  GenerateAiTreatmentPlanResponse,
 } from '../../lib/api/aiClinicalApi';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -17,6 +18,7 @@ import {
   ScanLine,
   AlertTriangle,
   PlusCircle,
+  ClipboardList,
 } from 'lucide-react';
 
 interface AiRadiologyCariesPanelProps {
@@ -39,6 +41,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
   const [analysis, setAnalysis] = useState<CariesAnalysisResponse | null>(null);
   const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
   const [editableTeeth, setEditableTeeth] = useState<Record<string, number>>({});
+  const [generatedPlan, setGeneratedPlan] = useState<GenerateAiTreatmentPlanResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const { data: presets = [] } = useQuery({
@@ -54,6 +57,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
       setAnalysis(res.analysis);
       setActiveLayer('annotated');
       setAppliedIds({});
+      setGeneratedPlan(null);
       const map: Record<string, number> = {};
       res.analysis.detections.forEach((d) => {
         map[d.lesion_id] = d.estimated_tooth_number;
@@ -74,6 +78,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
       setAnalysis(res);
       setActiveLayer('annotated');
       setAppliedIds({});
+      setGeneratedPlan(null);
       const map: Record<string, number> = {};
       res.detections.forEach((d) => {
         map[d.lesion_id] = d.estimated_tooth_number;
@@ -109,6 +114,39 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
     },
     onError: (err: any) => {
       setErrorMsg(err?.response?.data?.detail || 'Bulgu Odontogram şemasına aktarılamadı.');
+    },
+  });
+
+  const generatePlanMutation = useMutation({
+    mutationFn: async () => {
+      if (!patientId || !analysis) throw new Error('Analiz verisi bulunamadı.');
+      const actionable = analysis.detections.filter((d) => d.finding_type !== 'filling');
+      const sourceList = actionable.length > 0 ? actionable : analysis.detections;
+      return aiClinicalApi.generateAiTreatmentPlan(patientId, {
+        sync_odontogram_findings: true,
+        detections: sourceList.map((d) => ({
+          tooth_number: editableTeeth[d.lesion_id] || d.estimated_tooth_number,
+          finding_type: d.finding_type,
+          surface: d.estimated_surface,
+          severity_code: d.severity_code,
+          confidence: d.confidence,
+          severity_label_tr: d.severity_label_tr,
+          recommended_procedure: d.recommended_procedure,
+          notes: d.clinical_note_suggestion,
+        })),
+      });
+    },
+    onSuccess: (planRes) => {
+      setErrorMsg(null);
+      setGeneratedPlan(planRes);
+      if (patientId) {
+        queryClient.invalidateQueries({ queryKey: ['clinical-odontogram', patientId] });
+        queryClient.invalidateQueries({ queryKey: ['clinical-treatment-plans', patientId] });
+        queryClient.invalidateQueries({ queryKey: ['clinical-history', patientId] });
+      }
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.detail || 'Otomatik tedavi planı oluşturulamadı.');
     },
   });
 
@@ -352,7 +390,55 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
                 </Badge>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">{analysis.summary_tr}</p>
+
+              {allowApplyToOdontogram && patientId && analysis.detections.length > 0 && (
+                <div className="pt-2">
+                  <Button
+                    size="sm"
+                    onClick={() => generatePlanMutation.mutate()}
+                    disabled={generatePlanMutation.isPending || !!generatedPlan}
+                    className="w-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold gap-1.5 justify-center"
+                  >
+                    <ClipboardList className="w-4 h-4" />
+                    <span>
+                      {generatedPlan
+                        ? `✓ Tedavi Planı Oluşturuldu (#${generatedPlan.treatment_plan_id})`
+                        : generatePlanMutation.isPending
+                          ? 'Öncelik Sıralı Plan Sentezleniyor...'
+                          : '⚡ Bulgulardan Sıralı Tedavi Planı Oluştur'}
+                    </span>
+                  </Button>
+                </div>
+              )}
             </div>
+
+            {generatedPlan && (
+              <div className="p-3.5 rounded-xl bg-indigo-950/50 border border-indigo-500/50 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-indigo-200">
+                    {generatedPlan.plan_title}
+                  </span>
+                  <span className="text-xs font-mono font-bold text-emerald-400">
+                    ₺{generatedPlan.total_estimated_cost.toLocaleString('tr-TR')}
+                  </span>
+                </div>
+                <div className="space-y-1">
+                  {generatedPlan.steps.map((st) => (
+                    <div
+                      key={`step-${st.sequence_order}`}
+                      className="text-[11px] text-slate-200 flex items-center justify-between bg-slate-900/70 px-2.5 py-1.5 rounded-lg"
+                    >
+                      <span className="truncate mr-2">
+                        <strong>{st.sequence_order}.</strong> Diş #{st.tooth_number} — {st.procedure_name}
+                      </span>
+                      <span className="text-indigo-300 font-mono shrink-0">
+                        ₺{st.estimated_cost.toLocaleString('tr-TR')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
               {analysis.detections.length === 0 ? (

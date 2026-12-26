@@ -137,4 +137,26 @@ class ApiClient {
   Future<Response> cancelAppointment(int appointmentId) async {
     return await dio.post('/appointments/$appointmentId/cancel');
   }
+
+  // --- Phase 21: AI Clinical Context & Triage Assistant Endpoints ---
+  Future<Response> getPatientAiClinicalContext() async {
+    return await dio.get('/ai/patient/clinical-context');
+  }
+
+  Future<Response> askClinicalAssistant({
+    required String mode,
+    required String message,
+    int painScale = 4,
+    List<String> selectedSymptoms = const [],
+  }) async {
+    return await dio.post(
+      '/ai/patient/assistant',
+      data: {
+        'mode': mode,
+        'message': message,
+        'pain_scale': painScale,
+        'selected_symptoms': selectedSymptoms,
+      },
+    );
+  }
 }

@@ -71,10 +71,57 @@ export interface ApplyDetectionPayload {
   tooth_number: number;
   finding_type: string;
   surface?: string;
+  severity_code?: string;
   confidence?: number;
   severity_label_tr?: string;
   recommended_procedure?: string;
   notes?: string;
+}
+
+export interface GenerateAiTreatmentPlanPayload {
+  plan_title?: string;
+  sync_odontogram_findings?: boolean;
+  detections: ApplyDetectionPayload[];
+}
+
+export interface ScheduledPlanStepSummary {
+  sequence_order: number;
+  tooth_number: number;
+  clinical_phase_tr: string;
+  procedure_name: string;
+  priority_score: number;
+  estimated_cost: number;
+  matched_service_id?: number | null;
+}
+
+export interface GenerateAiTreatmentPlanResponse {
+  treatment_plan_id: number;
+  plan_title: string;
+  status: string;
+  created_findings_count: number;
+  scheduled_items_count: number;
+  total_estimated_cost: number;
+  scheduling_rationale_tr: string;
+  steps: ScheduledPlanStepSummary[];
+}
+
+export interface AiTriageLogResponse {
+  id: number;
+  clinic_id: number;
+  patient_id: number;
+  mode: 'PRE_VISIT' | 'POST_VISIT';
+  patient_message: string;
+  pain_scale?: number | null;
+  urgency_score: number;
+  triage_level: string;
+  triage_badge_tr: string;
+  recommended_department: string;
+  assistant_reply_tr: string;
+  red_flag_alerts: string[];
+  probable_conditions: string[];
+  attached_caries_count?: number | null;
+  is_reviewed_by_doctor: boolean;
+  created_at: string;
 }
 
 export interface PatientClinicalContextSummary {
@@ -160,6 +207,27 @@ export const aiClinicalApi = {
       `/ai/patients/${patientId}/apply-finding`,
       payload
     );
+    return res.data;
+  },
+
+  generateAiTreatmentPlan: async (
+    patientId: number,
+    payload: GenerateAiTreatmentPlanPayload
+  ): Promise<GenerateAiTreatmentPlanResponse> => {
+    const res = await apiClient.post<GenerateAiTreatmentPlanResponse>(
+      `/ai/patients/${patientId}/generate-treatment-plan`,
+      payload
+    );
+    return res.data;
+  },
+
+  getPatientTriageLogs: async (patientId: number): Promise<AiTriageLogResponse[]> => {
+    const res = await apiClient.get<AiTriageLogResponse[]>(`/ai/patients/${patientId}/triage-logs`);
+    return res.data;
+  },
+
+  markTriageLogReviewed: async (logId: number): Promise<AiTriageLogResponse> => {
+    const res = await apiClient.patch<AiTriageLogResponse>(`/ai/triage-logs/${logId}/review`);
     return res.data;
   },
 

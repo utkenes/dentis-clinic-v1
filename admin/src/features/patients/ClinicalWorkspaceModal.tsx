@@ -25,6 +25,7 @@ import { TreatmentPlanModal } from './TreatmentPlanModal';
 import { ClinicalNoteModal } from './ClinicalNoteModal';
 import { ProcedureModal } from './ProcedureModal';
 import { AiRadiologyCariesPanel } from '../clinical-ai/AiRadiologyCariesPanel';
+import { DoctorPatientTriageHistoryCard } from '../clinical-ai/DoctorPatientTriageHistoryCard';
 import {
   Activity,
   FileText,
@@ -335,7 +336,10 @@ export const ClinicalWorkspaceModal: React.FC<ClinicalWorkspaceModalProps> = ({
 
         {/* TAB 2.5: AI RADIOLOGY & CARIES DETECTION */}
         {activeTab === 'ai_radiology' && (
-          <AiRadiologyCariesPanel patientId={patientId} allowApplyToOdontogram={true} />
+          <div className="space-y-4">
+            <AiRadiologyCariesPanel patientId={patientId} allowApplyToOdontogram={true} />
+            <DoctorPatientTriageHistoryCard patientId={patientId} />
+          </div>
         )}
 
         {/* TAB 3: TREATMENT PLANS */}

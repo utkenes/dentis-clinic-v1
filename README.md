@@ -52,6 +52,10 @@ Standart metin botlarından farklı olarak hastanın veritabanındaki **canlı k
 - **Muayene Öncesi (`PRE_VISIT`) Triyaj Modu:** Semptom ağırlıkları, VAS ağrı şiddeti (`0–10`), kayıtlı Odontogram çürükleri ve varsa **AI Röntgen Ön-Tarama** çıktısını birleştirerek `0–100` arası **Aciliyet Skoru** (`ROUTINE`, `PRIORITY_48H`, `URGENT_SAME_DAY`, `EMERGENCY_IMMEDIATE`), olasılıklı ön tanılar ve hedef uzmanlık branşı (*Endodonti, Cerrahi, Restoratif, Periodontoloji*) üretir.
 - **Muayene Sonrası (`POST_VISIT`) Bakım & Komplikasyon Modu:** Hastaya uygulanan son işleme (*Cerrahi Çekim, Kanal Tedavisi, Kompozit Dolgu*) ve reçetesine özel bakım adımlarını sunar; durmayan kanama, sekonder enfeksiyon/ateş, alveolit (*dry socket*) veya dolgu oklüzal yüksekliği gibi komplikasyonlarda kırmızı bayrak uyarısı üretir.
 
+### 2.3. Kapalı Döngü Klinik Öncelikli Otomatik Tedavi Planlayıcı & Kalıcı Triyaj Hafızası (`Phase 21`)
+- **Klinik Aciliyet Sıralı Tedavi Planı Sentezleyici (`ai_treatment_planner_service.py`):** Çoklu AI çürük/lezyon bulgularını $P(d) = w_{\text{şiddet}} + 12\cdot\text{güven} + w_{\text{molar}}$ öncelik puanına göre **Faz I (Endodonti / Enfeksiyon Kontrolü) → Faz II (Restoratif Dolgu) → Faz III (Koruyucu Florür/Fissür)** sırasına dizerek tek tıkla hem eksik Odontogram bulgularını senkronize eder hem de maliyet tahminli `TreatmentPlan` oluşturur.
+- **Hekim Triyaj Bildirim Kuyruğu & Flutter Mobil Asistan (`016_phase21_ai_triage_logs`, `ai_assistant_screen.dart`):** Hastanın web portalından veya **Flutter mobil uygulamasından** yaptığı muayene öncesi/sonrası triyaj oturumları `ai_triage_logs` tablosuna kaydedilir ve hekimin hasta ekranında aciliyet rozetiyle canlı görüntülenir.
+
 ---
 
 ## 3. Hızlı Başlangıç (Yerel Geliştirme ve Testler)
