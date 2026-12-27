@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   aiClinicalApi,
   CariesAnalysisResponse,
+  CariesBenchmarkReport,
   DetectedDentalLesion,
   GenerateAiTreatmentPlanResponse,
 } from '../../lib/api/aiClinicalApi';
@@ -19,6 +20,8 @@ import {
   AlertTriangle,
   PlusCircle,
   ClipboardList,
+  Layers,
+  BarChart3,
 } from 'lucide-react';
 
 interface AiRadiologyCariesPanelProps {
@@ -27,7 +30,7 @@ interface AiRadiologyCariesPanelProps {
   onAnalysisComplete?: (analysis: CariesAnalysisResponse) => void;
 }
 
-type ViewLayer = 'annotated' | 'heatmap' | 'clahe' | 'raw';
+type ViewLayer = 'annotated' | 'segmentation' | 'heatmap' | 'clahe' | 'raw';
 
 export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
   patientId,
@@ -42,7 +45,20 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
   const [appliedIds, setAppliedIds] = useState<Record<string, boolean>>({});
   const [editableTeeth, setEditableTeeth] = useState<Record<string, number>>({});
   const [generatedPlan, setGeneratedPlan] = useState<GenerateAiTreatmentPlanResponse | null>(null);
+  const [benchmarkReport, setBenchmarkReport] = useState<CariesBenchmarkReport | null>(null);
+  const [showBenchmark, setShowBenchmark] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const benchmarkMutation = useMutation({
+    mutationFn: () => aiClinicalApi.getRadiologyBenchmark(0.35),
+    onSuccess: (rep) => {
+      setBenchmarkReport(rep);
+      setShowBenchmark(true);
+    },
+    onError: (err: any) => {
+      setErrorMsg(err?.response?.data?.detail || 'Algoritma benchmark testi çalıştırılamadı.');
+    },
+  });
 
   const { data: presets = [] } = useQuery({
     queryKey: ['ai-radiology-presets'],
@@ -165,6 +181,8 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
     switch (activeLayer) {
       case 'annotated':
         return analysis.annotated_image_data_url;
+      case 'segmentation':
+        return analysis.segmentation_image_data_url || analysis.annotated_image_data_url;
       case 'heatmap':
         return analysis.heatmap_image_data_url;
       case 'clahe':
@@ -185,27 +203,91 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
               AI Dental Radyoloji & Çürük Tespit Motoru
             </h3>
             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">
-              CLAHE + Black-Hat + NMS
+              Watershed + Gabor + CLAHE + NMS v2.5
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Bitewing/panoramik röntgen veya ağız içi fotoğrafta mineral kaybı (radyolüsensi) odaklarını
-            tespit eder ve tek tıkla FDI Odontogram şemasına işler.
+            Watershed kuron segmentasyonu, 4-yönlü Gabor & Black-Hat radyolüsensi füzyonu, ICDAS II evrelemesi ve pulpa yakınlık analizi.
           </p>
         </div>
 
-        <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer transition-colors self-start sm:self-auto">
-          <Upload className="w-4 h-4" />
-          <span>Röntgen / Fotoğraf Yükle</span>
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            className="hidden"
-            onChange={handleFileSelect}
-            disabled={isAnalyzing}
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => {
+              if (benchmarkReport) {
+                setShowBenchmark((prev) => !prev);
+              } else {
+                benchmarkMutation.mutate();
+              }
+            }}
+            disabled={benchmarkMutation.isPending}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-xs font-bold transition-colors"
+          >
+            <BarChart3 className="w-4 h-4" />
+            <span>
+              {benchmarkMutation.isPending
+                ? 'Hesaplanıyor...'
+                : showBenchmark
+                  ? 'Benchmark Gizle'
+                  : 'mIoU / F1 Karnesi'}
+            </span>
+          </button>
+
+          <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer transition-colors">
+            <Upload className="w-4 h-4" />
+            <span>Röntgen / Fotoğraf Yükle</span>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={handleFileSelect}
+              disabled={isAnalyzing}
+            />
+          </label>
+        </div>
       </div>
+
+      {showBenchmark && benchmarkReport && (
+        <div className="p-4 rounded-xl bg-slate-900/95 border border-amber-500/35 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-bold text-amber-300">
+                📊 Kantitatif Algoritma Doğrulama Karnesi ({benchmarkReport.total_cases} Fantom / {benchmarkReport.total_ground_truth_lesions} Ground-Truth Lezyon)
+              </h4>
+              <p className="text-[11px] text-slate-400">
+                Boru Hattı: {benchmarkReport.pipeline_version} • IoU Eşleşme Eşiği ≥ {benchmarkReport.iou_match_threshold}
+              </p>
+            </div>
+            <span className="text-xs font-mono text-slate-300">
+              TP:{benchmarkReport.true_positives} • FP:{benchmarkReport.false_positives} • FN:{benchmarkReport.false_negatives}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+            <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+              <p className="text-[10px] text-slate-400">F1-Skoru</p>
+              <p className="text-sm font-bold text-emerald-400">%{benchmarkReport.f1_score_percent}</p>
+            </div>
+            <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+              <p className="text-[10px] text-slate-400">Precision (Kesinlik)</p>
+              <p className="text-sm font-bold text-sky-300">%{benchmarkReport.precision_percent}</p>
+            </div>
+            <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+              <p className="text-[10px] text-slate-400">Recall (Duyarlılık)</p>
+              <p className="text-sm font-bold text-indigo-300">%{benchmarkReport.recall_percent}</p>
+            </div>
+            <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800">
+              <p className="text-[10px] text-slate-400">Ortalama IoU (mIoU)</p>
+              <p className="text-sm font-bold text-amber-300">%{benchmarkReport.mean_iou_percent}</p>
+            </div>
+            <div className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 col-span-2 sm:col-span-1">
+              <p className="text-[10px] text-slate-400">Ort. Gecikme</p>
+              <p className="text-sm font-bold text-white">{benchmarkReport.average_latency_ms} ms</p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Duyarlılık ve Hazır Kalibrasyon Röntgenleri */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-slate-900/90 p-3.5 rounded-xl border border-slate-800">
@@ -292,6 +374,19 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
               >
                 <ScanLine className="w-3.5 h-3.5" /> AI Kutular ({analysis.lesion_count})
               </button>
+              {analysis.segmentation_image_data_url && (
+                <button
+                  type="button"
+                  onClick={() => setActiveLayer('segmentation')}
+                  className={`flex-1 py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                    activeLayer === 'segmentation'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" /> Kuron & Pulpa
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setActiveLayer('heatmap')}
@@ -340,7 +435,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
             </div>
 
             {/* Görüntü İşleme Kalite Metrikleri */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
               <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
                 <p className="text-[10px] text-slate-400">Modalite</p>
                 <p className="text-xs font-bold text-white truncate">
@@ -348,7 +443,13 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
                 </p>
               </div>
               <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
-                <p className="text-[10px] text-slate-400">CLAHE Kontrast Artışı</p>
+                <p className="text-[10px] text-slate-400">Watershed Kuron</p>
+                <p className="text-xs font-bold text-indigo-300">
+                  {analysis.quality_metrics.segmented_crown_count ?? 0} Diş
+                </p>
+              </div>
+              <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                <p className="text-[10px] text-slate-400">CLAHE Artışı</p>
                 <p className="text-xs font-bold text-emerald-400">
                   +%{analysis.quality_metrics.contrast_gain_percent}
                 </p>
@@ -359,7 +460,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
                   %{analysis.quality_metrics.enamel_coverage_percent}
                 </p>
               </div>
-              <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+              <div className="bg-slate-900 p-2.5 rounded-xl border border-slate-800 col-span-2 sm:col-span-1">
                 <p className="text-[10px] text-slate-400">İşlem Süresi</p>
                 <p className="text-xs font-bold text-amber-300">
                   {analysis.processing_time_ms} ms
@@ -467,12 +568,41 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
                           <span className="text-xs font-bold text-white">
                             {det.finding_label_tr} ({det.estimated_surface.toUpperCase()})
                           </span>
-                          <p className="text-[11px] text-slate-300">{det.severity_label_tr}</p>
+                          <p className="text-[11px] text-slate-300">
+                            {det.icdas_label_tr || det.severity_label_tr}
+                          </p>
                         </div>
                         <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-md bg-slate-800 text-emerald-400">
                           %{Math.round(det.confidence * 100)} Güven
                         </span>
                       </div>
+
+                      {det.finding_type === 'caries' && typeof det.pulp_proximity_percent === 'number' && (
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px]">
+                            <span className="text-slate-400">Pulpa Odası Yakınlığı:</span>
+                            <span
+                              className={`font-bold ${
+                                det.pulp_proximity_percent >= 70
+                                  ? 'text-rose-400'
+                                  : 'text-amber-300'
+                              }`}
+                            >
+                              %{det.pulp_proximity_percent} (Mineral Kaybı: %{det.radiolucency_Drop_percent})
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full bg-slate-900 rounded-full overflow-hidden">
+                            <div
+                              className={`h-1.5 rounded-full ${
+                                det.pulp_proximity_percent >= 70
+                                  ? 'bg-rose-500'
+                                  : 'bg-amber-400'
+                              }`}
+                              style={{ width: `${Math.min(100, det.pulp_proximity_percent)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
 
                       <p className="text-[11px] text-sky-300 font-medium">
                         Önerilen Müdahale: {det.recommended_procedure}

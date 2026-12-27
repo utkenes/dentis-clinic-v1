@@ -320,3 +320,40 @@ def test_phase21_ai_priority_scheduled_treatment_plan_generator(client, ornek_ku
     assert "Faz I" in steps[0]["clinical_phase_tr"]
     assert "Faz III" in steps[2]["clinical_phase_tr"]
 
+
+def test_phase22_watershed_segmentation_intraoral_rgb_and_miou_benchmark(client, ornek_kullanicilar):
+    """
+    5. Phase 22: Watershed diş kuronu segmentasyonu, ICDAS II evrelemesi, pulpa yakınlığı,
+       renkli ağız içi fotoğraf (intraoral_photo) tespiti ve Ground-Truth mIoU/F1 benchmark
+       doğrulaması.
+    """
+    admin_a = ornek_kullanicilar["admin_a"]
+    headers = _auth_header(admin_a)
+
+    # A) Renkli Ağız İçi Fotoğraf (intraoral_occlusal_caries) analizi
+    intra_resp = client.post(
+        "/api/v1/ai/radiology/analyze-preset/intraoral_occlusal_caries",
+        headers=headers,
+    )
+    assert intra_resp.status_code == 200
+    intra_analysis = intra_resp.json()["analysis"]
+    assert intra_analysis["quality_metrics"]["modality"] == "intraoral_photo"
+    assert intra_analysis["quality_metrics"]["segmented_crown_count"] >= 8
+    assert intra_analysis["segmentation_image_data_url"].startswith("data:image/png;base64,")
+    assert intra_analysis["caries_count"] >= 1
+    first_lesion = intra_analysis["detections"][0]
+    assert 1 <= first_lesion["icdas_score"] <= 6
+    assert first_lesion["pulp_proximity_percent"] > 0
+
+    # B) Ground-Truth mIoU / Precision / Recall / F1 Benchmark Raporu
+    bench_resp = client.get("/api/v1/ai/radiology/benchmark?iou_threshold=0.35", headers=headers)
+    assert bench_resp.status_code == 200
+    bench = bench_resp.json()
+    assert bench["total_cases"] == 8
+    assert bench["total_ground_truth_lesions"] >= 16
+    assert bench["recall_percent"] >= 80.0
+    assert bench["precision_percent"] >= 80.0
+    assert bench["f1_score_percent"] >= 80.0
+    assert bench["mean_iou_percent"] >= 45.0
+
+

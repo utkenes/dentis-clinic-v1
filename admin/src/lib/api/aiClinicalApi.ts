@@ -22,6 +22,9 @@ export interface DetectedDentalLesion {
   estimated_surface: 'occlusal' | 'mesial' | 'distal' | 'buccal' | 'lingual';
   confidence: number;
   radiolucency_Drop_percent: number;
+  icdas_score?: number;
+  icdas_label_tr?: string;
+  pulp_proximity_percent?: number;
   recommended_procedure: string;
   clinical_note_suggestion: string;
   bbox: BoundingBoxNorm;
@@ -36,6 +39,7 @@ export interface ImageQualityMetrics {
   clahe_contrast_std: number;
   contrast_gain_percent: number;
   enamel_coverage_percent: number;
+  segmented_crown_count?: number;
 }
 
 export interface CariesAnalysisResponse {
@@ -50,7 +54,37 @@ export interface CariesAnalysisResponse {
   detections: DetectedDentalLesion[];
   clahe_image_data_url: string;
   heatmap_image_data_url: string;
+  segmentation_image_data_url?: string;
   annotated_image_data_url: string;
+}
+
+export interface BenchmarkCaseMetric {
+  case_id: string;
+  title: string;
+  modality: string;
+  ground_truth_count: number;
+  detected_count: number;
+  true_positives: number;
+  false_positives: number;
+  false_negatives: number;
+  mean_iou_percent: number;
+  processing_time_ms: number;
+}
+
+export interface CariesBenchmarkReport {
+  pipeline_version: string;
+  iou_match_threshold: number;
+  total_cases: number;
+  total_ground_truth_lesions: number;
+  true_positives: number;
+  false_positives: number;
+  false_negatives: number;
+  precision_percent: number;
+  recall_percent: number;
+  f1_score_percent: number;
+  mean_iou_percent: number;
+  average_latency_ms: number;
+  cases: BenchmarkCaseMetric[];
 }
 
 export interface SampleRadiographPreset {
@@ -169,6 +203,13 @@ export interface ClinicalAssistantResponse {
 export const aiClinicalApi = {
   getRadiologyPresets: async (): Promise<SampleRadiographPreset[]> => {
     const res = await apiClient.get<SampleRadiographPreset[]>('/ai/radiology/presets');
+    return res.data;
+  },
+
+  getRadiologyBenchmark: async (iouThreshold = 0.35): Promise<CariesBenchmarkReport> => {
+    const res = await apiClient.get<CariesBenchmarkReport>(
+      `/ai/radiology/benchmark?iou_threshold=${iouThreshold}`
+    );
     return res.data;
   },
 

@@ -28,6 +28,14 @@ class DetectedDentalLesion(BaseModel):
     estimated_surface: Literal["occlusal", "mesial", "distal", "buccal", "lingual"]
     confidence: float = Field(..., ge=0.0, le=1.0)
     radiolucency_Drop_percent: float = Field(..., ge=0.0, le=100.0)
+    icdas_score: int = Field(default=0, ge=0, le=6, description="ICDAS II klinik evre (0-6)")
+    icdas_label_tr: str = Field(default="ICDAS 0", description="ICDAS II Türkçe klinik açıklama")
+    pulp_proximity_percent: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=100.0,
+        description="Lezyonun pulpa odasına tahmini anatomik yakınlık yüzdesi (0..100)",
+    )
     recommended_procedure: str
     clinical_note_suggestion: str
     bbox: BoundingBoxNorm
@@ -42,6 +50,11 @@ class ImageQualityMetrics(BaseModel):
     clahe_contrast_std: float
     contrast_gain_percent: float
     enamel_coverage_percent: float
+    segmented_crown_count: int = Field(
+        default=0,
+        ge=0,
+        description="Watershed algoritmasıyla ayrıştırılan bağımsız diş kuronu sayısı",
+    )
 
 
 class CariesAnalysisResponse(BaseModel):
@@ -56,7 +69,40 @@ class CariesAnalysisResponse(BaseModel):
     detections: List[DetectedDentalLesion]
     clahe_image_data_url: str
     heatmap_image_data_url: str
+    segmentation_image_data_url: str = Field(
+        default="",
+        description="Watershed diş kuronu sınırları ve pulpa yakınlık vektör haritası",
+    )
     annotated_image_data_url: str
+
+
+class BenchmarkCaseMetric(BaseModel):
+    case_id: str
+    title: str
+    modality: str
+    ground_truth_count: int
+    detected_count: int
+    true_positives: int
+    false_positives: int
+    false_negatives: int
+    mean_iou_percent: float
+    processing_time_ms: float
+
+
+class CariesBenchmarkReport(BaseModel):
+    pipeline_version: str
+    iou_match_threshold: float
+    total_cases: int
+    total_ground_truth_lesions: int
+    true_positives: int
+    false_positives: int
+    false_negatives: int
+    precision_percent: float
+    recall_percent: float
+    f1_score_percent: float
+    mean_iou_percent: float
+    average_latency_ms: float
+    cases: List[BenchmarkCaseMetric]
 
 
 class SampleRadiographPreset(BaseModel):

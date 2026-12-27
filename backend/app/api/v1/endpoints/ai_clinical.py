@@ -26,6 +26,7 @@ from app.schemas.ai_clinical import (
     AiTriageLogResponse,
     ApplyDetectionToOdontogramRequest,
     CariesAnalysisResponse,
+    CariesBenchmarkReport,
     ClinicalAssistantMessageRequest,
     ClinicalAssistantResponse,
     GenerateAiTreatmentPlanRequest,
@@ -37,6 +38,7 @@ from app.schemas.clinical import ToothFindingCreate, ToothFindingResponse
 from app.services import clinical_service
 from app.services.ai_caries_service import (
     analyze_dental_image,
+    evaluate_caries_detector_benchmark,
     generate_sample_radiograph_bytes,
     get_sample_radiograph_presets,
 )
@@ -111,6 +113,18 @@ def ornek_rontgen_senaryolarini_listele(
     _: User = Depends(mevcut_kullaniciyi_getir),
 ) -> Any:
     return get_sample_radiograph_presets()
+
+
+@router.get("/radiology/benchmark", response_model=CariesBenchmarkReport)
+def dis_curuk_algoritma_basarim_raporu(
+    iou_threshold: float = Query(0.35, ge=0.2, le=0.75),
+    _: User = Depends(mevcut_kullaniciyi_getir),
+) -> Any:
+    """
+    Watershed + Gabor + CLAHE + Black-Hat + NMS çürük tespit motorunu Ground-Truth
+    fantom veri kümesi üzerinde çalıştırıp Precision, Recall, F1 ve mIoU döndürür.
+    """
+    return evaluate_caries_detector_benchmark(iou_threshold=iou_threshold)
 
 
 @router.post("/radiology/analyze-preset/{preset_id}", response_model=Dict[str, Any])
