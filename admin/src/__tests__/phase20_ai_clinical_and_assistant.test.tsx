@@ -10,14 +10,18 @@ import { aiClinicalApi } from '../lib/api/aiClinicalApi';
 vi.mock('../lib/api/aiClinicalApi', () => ({
   aiClinicalApi: {
     getRadiologyPresets: vi.fn(),
+    getRadiologyBenchmark: vi.fn(),
+    getRadiologyScanHistory: vi.fn().mockResolvedValue([]),
     analyzePresetRadiograph: vi.fn(),
     analyzeUploadedDentalImage: vi.fn(),
     applyDetectionToOdontogram: vi.fn(),
     generateAiTreatmentPlan: vi.fn(),
     getPatientTriageLogs: vi.fn(),
+    getClinicTriageQueue: vi.fn().mockResolvedValue([]),
     markTriageLogReviewed: vi.fn(),
     getPatientClinicalContext: vi.fn(),
     askClinicalAssistant: vi.fn(),
+    checkPrescriptionSafety: vi.fn(),
   },
 }));
 
