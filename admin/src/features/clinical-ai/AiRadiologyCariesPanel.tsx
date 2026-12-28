@@ -22,6 +22,7 @@ import {
   ClipboardList,
   Layers,
   BarChart3,
+  History,
 } from 'lucide-react';
 
 interface AiRadiologyCariesPanelProps {
@@ -47,7 +48,14 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
   const [generatedPlan, setGeneratedPlan] = useState<GenerateAiTreatmentPlanResponse | null>(null);
   const [benchmarkReport, setBenchmarkReport] = useState<CariesBenchmarkReport | null>(null);
   const [showBenchmark, setShowBenchmark] = useState<boolean>(false);
+  const [showScanArchive, setShowScanArchive] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const { data: scanArchive = [] } = useQuery({
+    queryKey: ['ai-radiology-scans', patientId ?? 'self'],
+    queryFn: () => aiClinicalApi.getRadiologyScanHistory(patientId),
+    enabled: Boolean(patientId) || !allowApplyToOdontogram,
+  });
 
   const benchmarkMutation = useMutation({
     mutationFn: () => aiClinicalApi.getRadiologyBenchmark(0.35),
@@ -66,7 +74,8 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
   });
 
   const presetMutation = useMutation({
-    mutationFn: (presetId: string) => aiClinicalApi.analyzePresetRadiograph(presetId, sensitivity),
+    mutationFn: (presetId: string) =>
+      aiClinicalApi.analyzePresetRadiograph(presetId, sensitivity, patientId),
     onSuccess: (res) => {
       setErrorMsg(null);
       setRawPreviewUrl(res.raw_image_data_url);
@@ -79,6 +88,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
         map[d.lesion_id] = d.estimated_tooth_number;
       });
       setEditableTeeth(map);
+      queryClient.invalidateQueries({ queryKey: ['ai-radiology-scans', patientId ?? 'self'] });
       if (onAnalysisComplete) onAnalysisComplete(res.analysis);
     },
     onError: (err: any) => {
@@ -88,7 +98,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) =>
-      aiClinicalApi.analyzeUploadedDentalImage(file, { sensitivity }),
+      aiClinicalApi.analyzeUploadedDentalImage(file, { sensitivity, patientId }),
     onSuccess: (res) => {
       setErrorMsg(null);
       setAnalysis(res);
@@ -100,6 +110,7 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
         map[d.lesion_id] = d.estimated_tooth_number;
       });
       setEditableTeeth(map);
+      queryClient.invalidateQueries({ queryKey: ['ai-radiology-scans', patientId ?? 'self'] });
       if (onAnalysisComplete) onAnalysisComplete(res);
     },
     onError: (err: any) => {
@@ -212,6 +223,16 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {scanArchive.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowScanArchive((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 text-xs font-bold transition-colors"
+            >
+              <History className="w-4 h-4" />
+              <span>Tarama Arşivi ({scanArchive.length})</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -285,6 +306,43 @@ export const AiRadiologyCariesPanel: React.FC<AiRadiologyCariesPanelProps> = ({
               <p className="text-[10px] text-slate-400">Ort. Gecikme</p>
               <p className="text-sm font-bold text-white">{benchmarkReport.average_latency_ms} ms</p>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showScanArchive && scanArchive.length > 0 && (
+        <div className="p-4 rounded-xl bg-slate-900/95 border border-indigo-500/35 space-y-2.5">
+          <h4 className="text-xs font-bold text-indigo-300 flex items-center gap-1.5">
+            <History className="w-4 h-4" />
+            <span>Kayıtlı AI Radyoloji Tarama Arşivi & Boylamsal İlerleme ({scanArchive.length})</span>
+          </h4>
+          <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
+            {scanArchive.map((item) => (
+              <div
+                key={item.id}
+                className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-white">{item.source_label}</span>
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-sky-300">
+                      {item.caries_count} Çürük • Maks ICDAS-{item.max_icdas_score}
+                    </span>
+                    {item.detected_teeth.length > 0 && (
+                      <span className="text-[10px] text-slate-400">
+                        Dişler: {item.detected_teeth.map((t) => `#${t}`).join(', ')}
+                      </span>
+                    )}
+                  </div>
+                  {item.progression_note_tr && (
+                    <p className="text-[11px] text-indigo-300">{item.progression_note_tr}</p>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-400 shrink-0">
+                  {item.created_at ? new Date(item.created_at).toLocaleString('tr-TR') : ''}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       )}

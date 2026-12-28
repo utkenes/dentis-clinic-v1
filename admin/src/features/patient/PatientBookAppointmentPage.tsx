@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { CalendarPlus, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CalendarPlus, AlertCircle, CheckCircle2, Bot } from 'lucide-react';
 import { patientsApi, SlotInfo } from '../../lib/api/patientsApi';
 import { appointmentsApi } from '../../lib/api/appointmentsApi';
 import { Doctor, Service } from '../../types';
@@ -12,6 +12,11 @@ import { Spinner } from '../../components/ui/Spinner';
 
 export const PatientBookAppointmentPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const triageDepartment = searchParams.get('department');
+  const triageUrgency = searchParams.get('urgency');
+  const triageBadge = searchParams.get('badge');
+  const triageSummary = searchParams.get('summary');
 
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [services, setServices] = useState<Service[]>([]);
@@ -31,14 +36,28 @@ export const PatientBookAppointmentPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  // 1. Initial Load: Fetch active doctors for patient's clinic
+  // 1. Initial Load: Fetch active doctors for patient's clinic & match AI triage specialty if routed from assistant
+  useEffect(() => {
+    if (triageDepartment && !notes) {
+      const prefill = `[AI Triyaj - ${triageBadge || 'Ön Değerlendirme'} (${triageUrgency || '-'}/100) | Önerilen Branş: ${triageDepartment}] ${triageSummary || ''}`.trim();
+      setNotes(prefill);
+    }
+  }, [triageDepartment, triageBadge, triageUrgency, triageSummary]);
+
   useEffect(() => {
     const loadInitialData = async () => {
       try {
         const docsData = await patientsApi.getMyDoctors();
         setDoctors(docsData);
         if (docsData.length > 0) {
-          setSelectedDoctorId(String(docsData[0].id));
+          const deptLower = (triageDepartment || '').toLowerCase();
+          const matchedDoc = deptLower
+            ? docsData.find((d) => {
+                const spec = (d.specialty || '').toLowerCase();
+                return spec && (deptLower.includes(spec) || spec.includes(deptLower.split(' ')[0]));
+              })
+            : undefined;
+          setSelectedDoctorId(String((matchedDoc || docsData[0]).id));
         }
       } catch (err: any) {
         setError(err.response?.data?.detail || 'Doktor bilgileri yüklenemedi.');
@@ -47,7 +66,7 @@ export const PatientBookAppointmentPage: React.FC = () => {
       }
     };
     loadInitialData();
-  }, []);
+  }, [triageDepartment]);
 
   // 2. Dependent Load: When selectedDoctorId changes, fetch THAT doctor's active services
   useEffect(() => {
@@ -176,6 +195,20 @@ export const PatientBookAppointmentPage: React.FC = () => {
       </div>
 
       <Card className="p-6">
+        {triageDepartment && (
+          <div className="mb-6 p-4 bg-sky-50 border border-sky-200 rounded-xl flex items-start gap-3 text-sky-900 text-xs">
+            <Bot className="w-5 h-5 text-sky-600 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-sm">
+                AI Triyaj Öncelikli Randevu Yönlendirmesi ({triageBadge || 'Öncelikli'} • Skor: {triageUrgency}/100)
+              </p>
+              <p className="mt-0.5 text-sky-800">
+                Önerilen uzmanlık branşı (<strong>{triageDepartment}</strong>) için uygun hekim ve ön-değerlendirme özeti randevu notunuza otomatik eklendi.
+              </p>
+            </div>
+          </div>
+        )}
+
         {success && (
           <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3 text-emerald-800 text-sm">
             <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />

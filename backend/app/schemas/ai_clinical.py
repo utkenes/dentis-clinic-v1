@@ -162,6 +162,8 @@ class AiTriageLogResponse(BaseModel):
     id: int
     clinic_id: int
     patient_id: int
+    patient_full_name: Optional[str] = None
+    patient_phone: Optional[str] = None
     mode: str
     patient_message: str
     pain_scale: Optional[int] = None
@@ -174,6 +176,26 @@ class AiTriageLogResponse(BaseModel):
     probable_conditions: List[str]
     attached_caries_count: Optional[int] = None
     is_reviewed_by_doctor: bool
+    created_at: str
+
+
+class AiRadiologyScanLogResponse(BaseModel):
+    id: int
+    clinic_id: int
+    patient_id: int
+    analysis_id: str
+    source_label: str
+    modality: str
+    pipeline_version: str
+    segmented_crown_count: int
+    lesion_count: int
+    caries_count: int
+    max_icdas_score: int
+    max_pulp_proximity: float
+    overall_risk_level: str
+    summary_tr: str
+    detected_teeth: List[int]
+    progression_note_tr: Optional[str] = None
     created_at: str
 
 

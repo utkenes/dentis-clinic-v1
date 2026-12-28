@@ -143,6 +143,8 @@ export interface AiTriageLogResponse {
   id: number;
   clinic_id: number;
   patient_id: number;
+  patient_full_name?: string | null;
+  patient_phone?: string | null;
   mode: 'PRE_VISIT' | 'POST_VISIT';
   patient_message: string;
   pain_scale?: number | null;
@@ -155,6 +157,26 @@ export interface AiTriageLogResponse {
   probable_conditions: string[];
   attached_caries_count?: number | null;
   is_reviewed_by_doctor: boolean;
+  created_at: string;
+}
+
+export interface AiRadiologyScanLogResponse {
+  id: number;
+  clinic_id: number;
+  patient_id: number;
+  analysis_id: string;
+  source_label: string;
+  modality: string;
+  pipeline_version: string;
+  segmented_crown_count: number;
+  lesion_count: number;
+  caries_count: number;
+  max_icdas_score: number;
+  max_pulp_proximity: number;
+  overall_risk_level: string;
+  summary_tr: string;
+  detected_teeth: number[];
+  progression_note_tr?: string | null;
   created_at: string;
 }
 
@@ -215,28 +237,39 @@ export const aiClinicalApi = {
 
   analyzePresetRadiograph: async (
     presetId: string,
-    sensitivity = 0.5
+    sensitivity = 0.5,
+    patientId?: number
   ): Promise<PresetAnalysisResponse> => {
+    const pParam = patientId ? `&patient_id=${patientId}` : '';
     const res = await apiClient.post<PresetAnalysisResponse>(
-      `/ai/radiology/analyze-preset/${presetId}?sensitivity=${sensitivity}`
+      `/ai/radiology/analyze-preset/${presetId}?sensitivity=${sensitivity}${pParam}`
     );
     return res.data;
   },
 
   analyzeUploadedDentalImage: async (
     file: File,
-    options?: { hintToothNumber?: number; sensitivity?: number }
+    options?: { hintToothNumber?: number; sensitivity?: number; patientId?: number }
   ): Promise<CariesAnalysisResponse> => {
     const formData = new FormData();
     formData.append('file', file);
     if (options?.hintToothNumber) {
       formData.append('hint_tooth_number', String(options.hintToothNumber));
     }
+    if (options?.patientId) {
+      formData.append('patient_id', String(options.patientId));
+    }
     formData.append('sensitivity', String(options?.sensitivity ?? 0.5));
 
     const res = await apiClient.post<CariesAnalysisResponse>('/ai/radiology/analyze', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return res.data;
+  },
+
+  getRadiologyScanHistory: async (patientId?: number): Promise<AiRadiologyScanLogResponse[]> => {
+    const query = patientId ? `?patient_id=${patientId}` : '';
+    const res = await apiClient.get<AiRadiologyScanLogResponse[]>(`/ai/radiology/scans${query}`);
     return res.data;
   },
 
@@ -269,6 +302,16 @@ export const aiClinicalApi = {
 
   markTriageLogReviewed: async (logId: number): Promise<AiTriageLogResponse> => {
     const res = await apiClient.patch<AiTriageLogResponse>(`/ai/triage-logs/${logId}/review`);
+    return res.data;
+  },
+
+  getClinicTriageQueue: async (
+    onlyUnreviewed = true,
+    minUrgency = 0
+  ): Promise<AiTriageLogResponse[]> => {
+    const res = await apiClient.get<AiTriageLogResponse[]>(
+      `/ai/triage-queue?only_unreviewed=${onlyUnreviewed}&min_urgency=${minUrgency}`
+    );
     return res.data;
   },
 

@@ -357,3 +357,88 @@ def test_phase22_watershed_segmentation_intraoral_rgb_and_miou_benchmark(client,
     assert bench["mean_iou_percent"] >= 45.0
 
 
+def test_phase23_persistent_radiology_archive_and_global_doctor_triage_queue(
+    client, ornek_kullanicilar
+):
+    """
+    6. Phase 23: Hasta dosyasına bağlı AI röntgen taramalarının kalıcı arşivlenmesi,
+       boylamsal lezyon ilerleme (progression) karşılaştırması ve klinik genelindeki
+       merkezi incelenmemiş doktor triyaj kuyruğu (GET /api/v1/ai/triage-queue) testi.
+    """
+    admin_a = ornek_kullanicilar["admin_a"]
+    admin_b = ornek_kullanicilar["admin_b"]
+    hasta_a_user = ornek_kullanicilar["hasta_a"]
+    hasta_a_prof = ornek_kullanicilar["hasta_a_profili"]
+
+    # 1) İlk tarama (2 çürüklü bitewing) -> Hasta arşivine kaydedilmeli
+    r1 = client.post(
+        f"/api/v1/ai/radiology/analyze-preset/bitewing_molar_caries?patient_id={hasta_a_prof.id}",
+        headers=_auth_header(admin_a),
+    )
+    assert r1.status_code == 200
+
+    # 2) İkinci tarama (3 çürüklü multi_caries_screening) -> İlerleme uyarısı üretmeli
+    r2 = client.post(
+        "/api/v1/ai/radiology/analyze-preset/multi_caries_screening",
+        headers=_auth_header(hasta_a_user),
+    )
+    assert r2.status_code == 200
+
+    scans_resp = client.get(
+        f"/api/v1/ai/radiology/scans?patient_id={hasta_a_prof.id}",
+        headers=_auth_header(admin_a),
+    )
+    assert scans_resp.status_code == 200
+    scans = scans_resp.json()
+    assert len(scans) >= 2
+    assert scans[0]["caries_count"] >= scans[1]["caries_count"]
+    assert scans[0]["progression_note_tr"] is not None
+    assert "bazal" in scans[-1]["progression_note_tr"].lower()
+
+    # Farklı klinik hastanın radyoloji arşivini okuyamamalı (403)
+    forbidden_scans = client.get(
+        f"/api/v1/ai/radiology/scans?patient_id={hasta_a_prof.id}",
+        headers=_auth_header(admin_b),
+    )
+    assert forbidden_scans.status_code == 403
+
+    # 3) Hasta düşük ve yüksek aciliyetli iki triyaj mesajı gönderir -> Doktor kuyruğunda yüksek aciliyet en üstte gelir
+    client.post(
+        "/api/v1/ai/patient/assistant",
+        headers=_auth_header(hasta_a_user),
+        json={
+            "mode": "PRE_VISIT",
+            "message": "Hafif soğuk hassasiyetim var",
+            "pain_scale": 2,
+        },
+    )
+    client.post(
+        "/api/v1/ai/patient/assistant",
+        headers=_auth_header(hasta_a_user),
+        json={
+            "mode": "PRE_VISIT",
+            "message": "Yüzümde şiddetli şişlik, ateş ve gece uyandıran zonklama başladı",
+            "pain_scale": 9,
+        },
+    )
+
+    queue_resp = client.get(
+        "/api/v1/ai/triage-queue?only_unreviewed=true",
+        headers=_auth_header(admin_a),
+    )
+    assert queue_resp.status_code == 200
+    queue = queue_resp.json()
+    assert len(queue) >= 2
+    assert queue[0]["urgency_score"] >= queue[1]["urgency_score"]
+    assert queue[0]["patient_full_name"] is not None
+
+    # Farklı kliniğin doktor kuyruğunda Hasta A görünmemeli (tenant isolation)
+    queue_b = client.get(
+        "/api/v1/ai/triage-queue?only_unreviewed=true",
+        headers=_auth_header(admin_b),
+    )
+    assert queue_b.status_code == 200
+    assert all(item["patient_id"] != hasta_a_prof.id for item in queue_b.json())
+
+
+

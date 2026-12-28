@@ -5,7 +5,7 @@ Hasta Muayene Öncesi / Sonrası AI Klinik Triyaj Oturum Kayıtları Modeli.
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -66,3 +66,44 @@ class AiTriageLog(Base):
     reviewed_by_user: Mapped[Optional["User"]] = relationship(
         "User", foreign_keys=[reviewed_by_user_id]
     )
+
+
+class AiRadiologyScan(Base):
+    """
+    Hasta dosyası veya hasta ön-muayene ekranı üzerinden yapılan AI röntgen / ağız içi
+    fotoğraf çürük analizlerinin kalıcı radyoloji arşivi ve boylamsal ilerleme kaydı.
+    """
+
+    __tablename__ = "ai_radiology_scans"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    clinic_id: Mapped[int] = mapped_column(
+        ForeignKey("clinics.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    patient_id: Mapped[int] = mapped_column(
+        ForeignKey("patients.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    created_by_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+
+    analysis_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    source_label: Mapped[str] = mapped_column(String(180), nullable=False)
+    modality: Mapped[str] = mapped_column(String(40), nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    segmented_crown_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    lesion_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    caries_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_icdas_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_pulp_proximity: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    overall_risk_level: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    summary_tr: Mapped[str] = mapped_column(Text, nullable=False)
+    detected_teeth_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    clinic: Mapped["Clinic"] = relationship("Clinic")
+    patient: Mapped["Patient"] = relationship("Patient")
+    created_by_user: Mapped["User"] = relationship("User")

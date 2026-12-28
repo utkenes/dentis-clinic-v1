@@ -407,11 +407,27 @@ export const PatientAiAssistantPage: React.FC = () => {
                     <div className="pt-2 border-t border-gray-100 flex justify-end">
                       <Button
                         size="sm"
-                        onClick={() => navigate('/patient/book')}
+                        onClick={() => {
+                          if (!turn.responseMeta) {
+                            navigate('/patient/book');
+                            return;
+                          }
+                          const params = new URLSearchParams({
+                            department: turn.responseMeta.recommended_department,
+                            urgency: String(turn.responseMeta.urgency_score),
+                            badge: turn.responseMeta.triage_badge_tr,
+                            summary: turn.text.slice(0, 180),
+                          });
+                          navigate(`/patient/book?${params.toString()}`);
+                        }}
                         className="inline-flex items-center gap-1.5"
                       >
                         <CalendarPlus className="w-4 h-4" />
-                        <span>Önerilen Branştan Randevu Al</span>
+                        <span>
+                          {turn.responseMeta
+                            ? `Önerilen Branştan Randevu Al (${turn.responseMeta.recommended_department})`
+                            : 'Önerilen Branştan Randevu Al'}
+                        </span>
                       </Button>
                     </div>
                   )}

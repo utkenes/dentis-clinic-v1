@@ -19,10 +19,11 @@ from app.api.deps import (
     mevcut_personel_veya_doktor_getir,
 )
 from app.db.session import veritabani_oturumu_al
-from app.models.ai_triage import AiTriageLog
+from app.models.ai_triage import AiRadiologyScan, AiTriageLog
 from app.models.patient import Patient
 from app.models.user import User, UserRole
 from app.schemas.ai_clinical import (
+    AiRadiologyScanLogResponse,
     AiTriageLogResponse,
     ApplyDetectionToOdontogramRequest,
     CariesAnalysisResponse,
@@ -88,10 +89,18 @@ def _serialize_triage_log(row: AiTriageLog) -> AiTriageLogResponse:
     except Exception:
         conds = []
 
+    patient_name: Optional[str] = None
+    patient_phone: Optional[str] = None
+    if row.patient is not None:
+        patient_name = f"{row.patient.first_name} {row.patient.last_name}".strip()
+        patient_phone = row.patient.phone
+
     return AiTriageLogResponse(
         id=row.id,
         clinic_id=row.clinic_id,
         patient_id=row.patient_id,
+        patient_full_name=patient_name,
+        patient_phone=patient_phone,
         mode=row.mode,
         patient_message=row.patient_message,
         pain_scale=row.pain_scale,
@@ -106,6 +115,99 @@ def _serialize_triage_log(row: AiTriageLog) -> AiTriageLogResponse:
         is_reviewed_by_doctor=row.is_reviewed_by_doctor,
         created_at=row.created_at.isoformat() if row.created_at else "",
     )
+
+
+def _persist_radiology_scan_if_patient_bound(
+    db: Session,
+    current_user: User,
+    analysis: CariesAnalysisResponse,
+    source_label: str,
+    patient_id: Optional[int] = None,
+) -> None:
+    target_patient: Optional[Patient] = None
+    if current_user.role == UserRole.PATIENT:
+        target_patient = db.query(Patient).filter(Patient.user_id == current_user.id).first()
+    elif patient_id is not None:
+        target_patient = hasta_erisimini_dogrula(patient_id, db, current_user)
+
+    if target_patient is None:
+        return
+
+    caries_dets = [d for d in analysis.detections if d.finding_type == "caries"]
+    max_icdas = max((d.icdas_score for d in caries_dets), default=0)
+    max_pulp = max((d.pulp_proximity_percent for d in caries_dets), default=0.0)
+    teeth = sorted({d.estimated_tooth_number for d in caries_dets})
+
+    scan_row = AiRadiologyScan(
+        clinic_id=target_patient.clinic_id,
+        patient_id=target_patient.id,
+        created_by_user_id=current_user.id,
+        analysis_id=analysis.analysis_id,
+        source_label=source_label[:180],
+        modality=analysis.quality_metrics.modality,
+        pipeline_version=analysis.pipeline_version,
+        segmented_crown_count=analysis.quality_metrics.segmented_crown_count,
+        lesion_count=analysis.lesion_count,
+        caries_count=analysis.caries_count,
+        max_icdas_score=max_icdas,
+        max_pulp_proximity=round(float(max_pulp), 1),
+        overall_risk_level=analysis.overall_risk_level,
+        summary_tr=analysis.summary_tr,
+        detected_teeth_json=json.dumps(teeth),
+    )
+    db.add(scan_row)
+    db.commit()
+
+
+def _serialize_radiology_scans_with_progression(
+    rows: List[AiRadiologyScan],
+) -> List[AiRadiologyScanLogResponse]:
+    serialized: List[AiRadiologyScanLogResponse] = []
+    for idx, row in enumerate(rows):
+        try:
+            teeth = json.loads(row.detected_teeth_json) if row.detected_teeth_json else []
+        except Exception:
+            teeth = []
+
+        progression: Optional[str] = None
+        if idx + 1 < len(rows):
+            older = rows[idx + 1]
+            delta_caries = row.caries_count - older.caries_count
+            delta_icdas = row.max_icdas_score - older.max_icdas_score
+            if delta_caries > 0 or delta_icdas > 0:
+                progression = (
+                    f"⚠ Önceki taramaya göre ilerleme (+{max(0, delta_caries)} çürük, "
+                    f"maks ICDAS {older.max_icdas_score} → {row.max_icdas_score})"
+                )
+            elif delta_caries < 0 or delta_icdas < 0:
+                progression = "✓ Önceki taramaya göre iyileşme / aktif lezyon azalması"
+            else:
+                progression = "Stabil (önceki tarama ile aynı lezyon/ICDAS düzeyi)"
+        else:
+            progression = "İlk bazal AI radyoloji kaydı"
+
+        serialized.append(
+            AiRadiologyScanLogResponse(
+                id=row.id,
+                clinic_id=row.clinic_id,
+                patient_id=row.patient_id,
+                analysis_id=row.analysis_id,
+                source_label=row.source_label,
+                modality=row.modality,
+                pipeline_version=row.pipeline_version,
+                segmented_crown_count=row.segmented_crown_count,
+                lesion_count=row.lesion_count,
+                caries_count=row.caries_count,
+                max_icdas_score=row.max_icdas_score,
+                max_pulp_proximity=row.max_pulp_proximity,
+                overall_risk_level=row.overall_risk_level,
+                summary_tr=row.summary_tr,
+                detected_teeth=teeth,
+                progression_note_tr=progression,
+                created_at=row.created_at.isoformat() if row.created_at else "",
+            )
+        )
+    return serialized
 
 
 @router.get("/radiology/presets", response_model=List[SampleRadiographPreset])
@@ -131,11 +233,20 @@ def dis_curuk_algoritma_basarim_raporu(
 def ornek_rontgen_analiz_et(
     preset_id: str,
     sensitivity: float = Query(0.5, ge=0.1, le=0.9),
-    _: User = Depends(mevcut_kullaniciyi_getir),
+    patient_id: Optional[int] = Query(None),
+    db: Session = Depends(veritabani_oturumu_al),
+    current_user: User = Depends(mevcut_kullaniciyi_getir),
 ) -> Any:
     raw_bytes = generate_sample_radiograph_bytes(preset_id)
     raw_b64 = base64.b64encode(raw_bytes).decode("ascii")
     analysis = analyze_dental_image(raw_bytes, sensitivity=sensitivity)
+    _persist_radiology_scan_if_patient_bound(
+        db=db,
+        current_user=current_user,
+        analysis=analysis,
+        source_label=f"Kalibrasyon: {preset_id}",
+        patient_id=patient_id,
+    )
     return {
         "preset_id": preset_id,
         "raw_image_data_url": f"data:image/png;base64,{raw_b64}",
@@ -148,7 +259,9 @@ async def rontgen_veya_dis_goruntusu_analiz_et(
     file: UploadFile = File(..., description="Dental X-Ray röntgen veya ağız içi fotoğraf (PNG/JPEG/WebP)"),
     hint_tooth_number: Optional[int] = Form(None),
     sensitivity: float = Form(0.5),
-    _: User = Depends(mevcut_kullaniciyi_getir),
+    patient_id: Optional[int] = Form(None),
+    db: Session = Depends(veritabani_oturumu_al),
+    current_user: User = Depends(mevcut_kullaniciyi_getir),
 ) -> Any:
     content = await file.read()
     if not content:
@@ -163,7 +276,7 @@ async def rontgen_veya_dis_goruntusu_analiz_et(
         )
 
     try:
-        return analyze_dental_image(
+        analysis = analyze_dental_image(
             image_bytes=content,
             hint_tooth_number=hint_tooth_number,
             sensitivity=sensitivity,
@@ -173,6 +286,39 @@ async def rontgen_veya_dis_goruntusu_analiz_et(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         ) from exc
+
+    _persist_radiology_scan_if_patient_bound(
+        db=db,
+        current_user=current_user,
+        analysis=analysis,
+        source_label=file.filename or "Yüklenen Dental Görüntü",
+        patient_id=patient_id,
+    )
+    return analysis
+
+
+@router.get("/radiology/scans", response_model=List[AiRadiologyScanLogResponse])
+def hasta_radyoloji_tarama_gecmisini_listele(
+    patient_id: Optional[int] = Query(None),
+    db: Session = Depends(veritabani_oturumu_al),
+    current_user: User = Depends(mevcut_kullaniciyi_getir),
+) -> Any:
+    """
+    Hastanın kalıcı AI radyoloji/fotoğraf çürük tarama arşivini ve önceki taramalara
+    göre boylamsal lezyon ilerleme analizini döndürür.
+    """
+    hasta = _resolve_patient_for_user(db, current_user, patient_id)
+    rows = (
+        db.query(AiRadiologyScan)
+        .filter(
+            AiRadiologyScan.clinic_id == hasta.clinic_id,
+            AiRadiologyScan.patient_id == hasta.id,
+        )
+        .order_by(desc(AiRadiologyScan.created_at), desc(AiRadiologyScan.id))
+        .limit(20)
+        .all()
+    )
+    return _serialize_radiology_scans_with_progression(rows)
 
 
 @router.post(
@@ -335,3 +481,38 @@ def hasta_triyaj_kaydini_incelendi_isaretle(
     db.commit()
     db.refresh(row)
     return _serialize_triage_log(row)
+
+
+@router.get("/triage-queue", response_model=List[AiTriageLogResponse])
+def klinik_merkezi_acil_triyaj_kuyrugu(
+    only_unreviewed: bool = Query(True, description="Yalnızca hekim tarafından incelenmemiş bildirimler"),
+    min_urgency: int = Query(0, ge=0, le=100, description="Minimum aciliyet puanı filtresi"),
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
+) -> Any:
+    """
+    Doktor ve klinik personeli için tüm hastalardan gelen AI muayene öncesi/sonrası
+    triyaj bildirimlerini aciliyet skoruna göre (en acil en üstte) listeler.
+    """
+    clinic_id = get_user_clinic_id(mevcut_personel, db)
+    if not clinic_id:
+        return []
+
+    q = db.query(AiTriageLog).filter(
+        AiTriageLog.clinic_id == clinic_id,
+        AiTriageLog.urgency_score >= min_urgency,
+    )
+    if only_unreviewed:
+        q = q.filter(AiTriageLog.is_reviewed_by_doctor.is_(False))
+
+    rows = (
+        q.order_by(
+            desc(AiTriageLog.urgency_score),
+            desc(AiTriageLog.created_at),
+            desc(AiTriageLog.id),
+        )
+        .limit(limit)
+        .all()
+    )
+    return [_serialize_triage_log(r) for r in rows]

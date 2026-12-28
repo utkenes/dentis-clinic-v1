@@ -9,6 +9,7 @@ import { DoctorDashboard } from '../../types';
 import { getDoctorDashboard } from '../../lib/api/doctorPortalApi';
 
 import { DoctorQuickAppointmentModal } from './DoctorQuickAppointmentModal';
+import { DoctorGlobalTriageQueueCard } from '../clinical-ai/DoctorGlobalTriageQueueCard';
 import { Plus } from 'lucide-react';
 
 export const DoctorDashboardPage: React.FC = () => {
@@ -101,6 +102,8 @@ export const DoctorDashboardPage: React.FC = () => {
           fetchDashboard();
         }}
       />
+
+      <DoctorGlobalTriageQueueCard />
 
       {/* Metrics Grid */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">

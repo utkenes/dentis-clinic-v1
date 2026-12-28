@@ -17,6 +17,7 @@ import { DoctorTodayResponse } from '../../types/phase15';
 import { Badge } from '../../components/ui/Badge';
 import { DoctorMaterialUsageModal } from '../../components/doctor/DoctorMaterialUsageModal';
 import { DoctorInstrumentSetModal } from '../../components/doctor/DoctorInstrumentSetModal';
+import { DoctorGlobalTriageQueueCard } from '../../features/clinical-ai/DoctorGlobalTriageQueueCard';
 
 
 export const DoctorTodayPage: React.FC = () => {
@@ -120,6 +121,8 @@ export const DoctorTodayPage: React.FC = () => {
           {error}
         </div>
       )}
+
+      <DoctorGlobalTriageQueueCard />
 
       {/* Next Patient Highlight Card */}
       {nextApp && (
