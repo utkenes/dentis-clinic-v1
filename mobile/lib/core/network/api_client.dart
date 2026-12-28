@@ -138,9 +138,27 @@ class ApiClient {
     return await dio.post('/appointments/$appointmentId/cancel');
   }
 
-  // --- Phase 21: AI Clinical Context & Triage Assistant Endpoints ---
+  // --- Phase 21-24: AI Radiology Caries Scanner & Clinical Triage Assistant Endpoints ---
   Future<Response> getPatientAiClinicalContext() async {
     return await dio.get('/ai/patient/clinical-context');
+  }
+
+  Future<Response> getRadiologyPresets() async {
+    return await dio.get('/ai/radiology/presets');
+  }
+
+  Future<Response> analyzePresetRadiograph(
+    String presetId, {
+    double sensitivity = 0.55,
+  }) async {
+    return await dio.post(
+      '/ai/radiology/analyze-preset/$presetId',
+      queryParameters: {'sensitivity': sensitivity},
+    );
+  }
+
+  Future<Response> getRadiologyScanHistory() async {
+    return await dio.get('/ai/radiology/scans');
   }
 
   Future<Response> askClinicalAssistant({
@@ -148,6 +166,8 @@ class ApiClient {
     required String message,
     int painScale = 4,
     List<String> selectedSymptoms = const [],
+    int? attachedCariesCount,
+    String? attachedHighestSeverity,
   }) async {
     return await dio.post(
       '/ai/patient/assistant',
@@ -156,6 +176,10 @@ class ApiClient {
         'message': message,
         'pain_scale': painScale,
         'selected_symptoms': selectedSymptoms,
+        if (attachedCariesCount != null)
+          'attached_caries_count': attachedCariesCount,
+        if (attachedHighestSeverity != null)
+          'attached_highest_severity': attachedHighestSeverity,
       },
     );
   }

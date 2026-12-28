@@ -242,3 +242,25 @@ class ClinicalAssistantResponse(BaseModel):
     red_flag_alerts: List[str]
     probable_conditions: List[ProbableConditionItem]
     patient_context: PatientClinicalContextSummary
+
+
+class PrescriptionSafetyCheckRequest(BaseModel):
+    medications: List[str] = Field(..., min_length=1, description="Denetlenecek ilaç adları listesi")
+
+
+class MedicationSafetyAlert(BaseModel):
+    medication_name: str
+    severity: Literal["CRITICAL", "HIGH", "MODERATE"]
+    interaction_type: str
+    reason_tr: str
+    safe_alternative_tr: str
+
+
+class PrescriptionSafetyCheckResponse(BaseModel):
+    patient_id: int
+    overall_safety_status: Literal["SAFE", "CAUTION", "CRITICAL_CONTRAINDICATION"]
+    patient_allergies_summary: str
+    patient_conditions_summary: str
+    active_prescriptions_checked: List[str]
+    alerts: List[MedicationSafetyAlert]
+    summary_tr: str

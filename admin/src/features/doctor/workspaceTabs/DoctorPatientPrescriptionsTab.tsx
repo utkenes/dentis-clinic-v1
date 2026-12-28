@@ -1,8 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { Pill, Plus, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { Pill, Plus, CheckCircle, XCircle, AlertCircle, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { prescriptionsApi } from '../../../lib/api/prescriptionsApi';
+import {
+  aiClinicalApi,
+  PrescriptionSafetyCheckResponse,
+} from '../../../lib/api/aiClinicalApi';
 import { PrescriptionResponse, PrescriptionStatus, PrescriptionItemInput } from '../../../types';
 import { Badge } from '../../../components/ui/Badge';
+
+const DENTAL_QUICK_DRUGS = [
+  { medication_name: 'Amoksisilin+Klavulanat', dosage: '1000 mg', frequency: '2x1 (12 saatte bir)', duration: '5 gün', instructions: 'Tok karnına' },
+  { medication_name: 'Klindamisin', dosage: '300 mg', frequency: '3x1 (8 saatte bir)', duration: '5 gün', instructions: 'Bol su ile' },
+  { medication_name: 'İbuprofen', dosage: '400 mg', frequency: '3x1', duration: '3 gün', instructions: 'Tok karnına' },
+  { medication_name: 'Parasetamol', dosage: '500 mg', frequency: '3x1', duration: '3 gün', instructions: 'Ağrı halinde' },
+  { medication_name: 'Klorheksidin Gargara', dosage: '%0.12', frequency: '2x1', duration: '7 gün', instructions: 'Fırçalamadan 30 dk sonra' },
+];
 
 interface Props {
   patientId: number;
@@ -22,6 +34,8 @@ export const DoctorPatientPrescriptionsTab: React.FC<Props> = ({ patientId }) =>
   ]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [checkingSafety, setCheckingSafety] = useState(false);
+  const [safetyReport, setSafetyReport] = useState<PrescriptionSafetyCheckResponse | null>(null);
 
   const fetchPrescriptions = async () => {
     setLoading(true);
@@ -45,6 +59,7 @@ export const DoctorPatientPrescriptionsTab: React.FC<Props> = ({ patientId }) =>
     setNotes('');
     setItems([{ medication_name: '', dosage: '', route: 'oral', frequency: '2x daily', duration: '5 days', instructions: '' }]);
     setFormError(null);
+    setSafetyReport(null);
     setIsModalOpen(true);
   };
 
@@ -66,7 +81,71 @@ export const DoctorPatientPrescriptionsTab: React.FC<Props> = ({ patientId }) =>
         : [{ medication_name: '', dosage: '', route: 'oral', frequency: '2x daily', duration: '5 days', instructions: '' }]
     );
     setFormError(null);
+    setSafetyReport(null);
     setIsModalOpen(true);
+  };
+
+  const handleRunAiSafetyCheck = async (overrideItems?: PrescriptionItemInput[]) => {
+    const source = overrideItems || items;
+    const medList = source
+      .map((i) => `${i.medication_name} ${i.dosage}`.trim())
+      .filter((m) => m.length > 1);
+    if (medList.length === 0) {
+      setFormError('AI güvenlik taraması için en az bir ilaç adı giriniz.');
+      return;
+    }
+    setFormError(null);
+    setCheckingSafety(true);
+    try {
+      const rep = await aiClinicalApi.checkPrescriptionSafety(patientId, medList);
+      setSafetyReport(rep);
+    } catch (err: any) {
+      setFormError(err.response?.data?.detail || 'AI ilaç güvenlik kontrolü yapılamadı.');
+    } finally {
+      setCheckingSafety(false);
+    }
+  };
+
+  const handleApplyQuickDrug = (preset: (typeof DENTAL_QUICK_DRUGS)[number]) => {
+    const emptyIdx = items.findIndex((i) => !i.medication_name.trim());
+    const nextRow: PrescriptionItemInput = {
+      medication_name: preset.medication_name,
+      dosage: preset.dosage,
+      route: 'oral',
+      frequency: preset.frequency,
+      duration: preset.duration,
+      instructions: preset.instructions,
+    };
+    const next =
+      emptyIdx >= 0
+        ? items.map((row, idx) => (idx === emptyIdx ? nextRow : row))
+        : [...items, nextRow];
+    setItems(next);
+    handleRunAiSafetyCheck(next);
+  };
+
+  const handleReplaceWithSafeAlternative = (flaggedMedName: string, alternativeStr: string) => {
+    const cleaned = alternativeStr.split('veya')[0].split('(')[0].trim();
+    const parts = cleaned.split(/\s+/);
+    const altName = parts[0] || cleaned;
+    const altDosage = parts.slice(1).join(' ') || '500 mg';
+
+    const next = items.map((row) => {
+      const combined = `${row.medication_name} ${row.dosage}`.trim().toLowerCase();
+      if (
+        combined === flaggedMedName.toLowerCase() ||
+        flaggedMedName.toLowerCase().includes(row.medication_name.trim().toLowerCase())
+      ) {
+        return {
+          ...row,
+          medication_name: altName,
+          dosage: altDosage,
+        };
+      }
+      return row;
+    });
+    setItems(next);
+    handleRunAiSafetyCheck(next);
   };
 
   const handleAddItemRow = () => {
@@ -295,16 +374,101 @@ export const DoctorPatientPrescriptionsTab: React.FC<Props> = ({ patientId }) =>
               </div>
 
               <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-gray-500">
+                    Hızlı Dental İlaç Şablonları (Tıklayınca otomatik AI güvenlik taraması çalışır):
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {DENTAL_QUICK_DRUGS.map((preset) => (
+                      <button
+                        key={preset.medication_name}
+                        type="button"
+                        onClick={() => handleApplyQuickDrug(preset)}
+                        className="px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition-colors"
+                      >
+                        + {preset.medication_name} {preset.dosage}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <label className="block text-sm font-semibold text-gray-800">İlaç Listesi</label>
-                  <button
-                    type="button"
-                    onClick={handleAddItemRow}
-                    className="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" /> İlaç Ekle
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleRunAiSafetyCheck()}
+                      disabled={checkingSafety}
+                      className="text-xs px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold flex items-center gap-1"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      {checkingSafety ? 'Denetleniyor...' : 'AI Alerji & Etkileşim Denetle'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddItemRow}
+                      className="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> İlaç Ekle
+                    </button>
+                  </div>
                 </div>
+
+                {safetyReport && (
+                  <div
+                    className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                      safetyReport.overall_safety_status === 'CRITICAL_CONTRAINDICATION'
+                        ? 'bg-rose-50 border-rose-300 text-rose-900'
+                        : safetyReport.overall_safety_status === 'CAUTION'
+                          ? 'bg-amber-50 border-amber-300 text-amber-900'
+                          : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold flex items-center gap-1.5">
+                        {safetyReport.overall_safety_status === 'SAFE' ? (
+                          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <ShieldAlert className="w-4 h-4 text-rose-600" />
+                        )}
+                        AI Farmakoloji & Kontrendikasyon Kalkanı
+                      </span>
+                      <span className="text-[11px] opacity-85">
+                        Anamnez Alerjisi: <strong>{safetyReport.patient_allergies_summary}</strong>
+                      </span>
+                    </div>
+                    <p>{safetyReport.summary_tr}</p>
+
+                    {safetyReport.alerts.map((al, aIdx) => (
+                      <div
+                        key={`${al.medication_name}-${aIdx}`}
+                        className="p-2.5 rounded-lg bg-white/90 border border-rose-200 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-gray-900">
+                            ⚠️ {al.medication_name} ({al.severity})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleReplaceWithSafeAlternative(
+                                al.medication_name,
+                                al.safe_alternative_tr
+                              )
+                            }
+                            className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                          >
+                            Alternatifle Değiştir
+                          </button>
+                        </div>
+                        <p className="text-gray-700">{al.reason_tr}</p>
+                        <p className="text-emerald-700 font-semibold">
+                          Önerilen Güvenli Alternatif: {al.safe_alternative_tr}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {items.map((item, idx) => (
                   <div key={idx} className="p-3 bg-gray-50 rounded-xl border border-gray-200 space-y-2">

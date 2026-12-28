@@ -222,6 +222,24 @@ export interface ClinicalAssistantResponse {
   patient_context: PatientClinicalContextSummary;
 }
 
+export interface MedicationSafetyAlert {
+  medication_name: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MODERATE';
+  interaction_type: string;
+  reason_tr: string;
+  safe_alternative_tr: string;
+}
+
+export interface PrescriptionSafetyCheckResponse {
+  patient_id: number;
+  overall_safety_status: 'SAFE' | 'CAUTION' | 'CRITICAL_CONTRAINDICATION';
+  patient_allergies_summary: string;
+  patient_conditions_summary: string;
+  active_prescriptions_checked: string[];
+  alerts: MedicationSafetyAlert[];
+  summary_tr: string;
+}
+
 export const aiClinicalApi = {
   getRadiologyPresets: async (): Promise<SampleRadiographPreset[]> => {
     const res = await apiClient.get<SampleRadiographPreset[]>('/ai/radiology/presets');
@@ -331,6 +349,17 @@ export const aiClinicalApi = {
     const res = await apiClient.post<ClinicalAssistantResponse>(
       `/ai/patient/assistant${query}`,
       payload
+    );
+    return res.data;
+  },
+
+  checkPrescriptionSafety: async (
+    patientId: number,
+    medications: string[]
+  ): Promise<PrescriptionSafetyCheckResponse> => {
+    const res = await apiClient.post<PrescriptionSafetyCheckResponse>(
+      `/ai/patients/${patientId}/prescription-check`,
+      { medications }
     );
     return res.data;
   },

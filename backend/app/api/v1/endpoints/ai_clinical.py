@@ -33,6 +33,8 @@ from app.schemas.ai_clinical import (
     GenerateAiTreatmentPlanRequest,
     GenerateAiTreatmentPlanResponse,
     PatientClinicalContextSummary,
+    PrescriptionSafetyCheckRequest,
+    PrescriptionSafetyCheckResponse,
     SampleRadiographPreset,
 )
 from app.schemas.clinical import ToothFindingCreate, ToothFindingResponse
@@ -48,6 +50,7 @@ from app.services.ai_clinical_assistant_service import (
     evaluate_clinical_assistant_turn,
 )
 from app.services.ai_treatment_planner_service import synthesize_ai_treatment_plan
+from app.services.ai_pharmacology_service import evaluate_prescription_safety
 
 router = APIRouter()
 
@@ -516,3 +519,21 @@ def klinik_merkezi_acil_triyaj_kuyrugu(
         .all()
     )
     return [_serialize_triage_log(r) for r in rows]
+
+
+@router.post(
+    "/patients/{patient_id}/prescription-check",
+    response_model=PrescriptionSafetyCheckResponse,
+)
+def recete_alerji_ve_etkilesim_denetle(
+    patient_id: int,
+    payload: PrescriptionSafetyCheckRequest,
+    db: Session = Depends(veritabani_oturumu_al),
+    mevcut_personel: User = Depends(mevcut_personel_veya_doktor_getir),
+) -> Any:
+    """
+    Hekimin yazmak istediği reçete ilaçlarını hastanın PatientIntake alerjileri,
+    kronik hastalıkları, kan sulandırıcı/gebelik durumu ve aktif reçeteleriyle çapraz denetler.
+    """
+    hasta = hasta_erisimini_dogrula(patient_id, db, mevcut_personel)
+    return evaluate_prescription_safety(db=db, patient=hasta, payload=payload)

@@ -441,4 +441,90 @@ def test_phase23_persistent_radiology_archive_and_global_doctor_triage_queue(
     assert all(item["patient_id"] != hasta_a_prof.id for item in queue_b.json())
 
 
+def test_phase24_ai_pharmacology_drug_allergy_and_interaction_guard(
+    client, test_db, ornek_kullanicilar
+):
+    """
+    7. Phase 24: Hastanın anamnezindeki Penisilin alerjisi, kan sulandırıcı (Warfarin) ve
+       gebelik bilgilerine göre reçete ilaç kontrendikasyon ve güvenli alternatif motorunu doğrular.
+    """
+    admin_a = ornek_kullanicilar["admin_a"]
+    admin_b = ornek_kullanicilar["admin_b"]
+    hasta_a_prof = ornek_kullanicilar["hasta_a_profili"]
+
+    doc = Doctor(
+        clinic_id=hasta_a_prof.clinic_id,
+        first_name="Kaan",
+        last_name="Demir",
+        specialty="Endodonti",
+        is_active=True,
+    )
+    srv = Service(
+        clinic_id=hasta_a_prof.clinic_id,
+        name="Kanal Tedavisi",
+        duration_minutes=45,
+        is_active=True,
+    )
+    test_db.add_all([doc, srv])
+    test_db.flush()
+
+    app_row = Appointment(
+        clinic_id=hasta_a_prof.clinic_id,
+        patient_id=hasta_a_prof.id,
+        doctor_id=doc.id,
+        service_id=srv.id,
+        start_datetime=datetime.now(timezone.utc),
+        end_datetime=datetime.now(timezone.utc),
+        status=AppointmentStatus.CONFIRMED,
+    )
+    test_db.add(app_row)
+    test_db.flush()
+
+    test_db.add(
+        PatientIntake(
+            clinic_id=hasta_a_prof.clinic_id,
+            patient_id=hasta_a_prof.id,
+            appointment_id=app_row.id,
+            status=IntakeStatus.COMPLETED,
+            allergies="Penisilin ve Amoksisilin Alerjisi",
+            medications="Warfarin (Coumadin) kan sulandırıcı",
+            medical_history="Mide ülseri öyküsü",
+            special_conditions="Gebelik (2. trimester)",
+        )
+    )
+    test_db.commit()
+
+    # A) Tehlikeli reçete kombinasyonu: Augmentin (Penisilin!) + İbuprofen (Ülser + Warfarin + Gebelik!)
+    bad_rx = client.post(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/prescription-check",
+        headers=_auth_header(admin_a),
+        json={"medications": ["Augmentin 1000 mg", "İbuprofen 400 mg"]},
+    )
+    assert bad_rx.status_code == 200
+    bad_data = bad_rx.json()
+    assert bad_data["overall_safety_status"] == "CRITICAL_CONTRAINDICATION"
+    assert len(bad_data["alerts"]) >= 2
+    assert any("Klindamisin" in a["safe_alternative_tr"] for a in bad_data["alerts"])
+    assert any("Parasetamol" in a["safe_alternative_tr"] for a in bad_data["alerts"])
+
+    # B) Güvenli alternatif kombinasyonu: Klindamisin 300 mg + Parasetamol 500 mg -> SAFE!
+    safe_rx = client.post(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/prescription-check",
+        headers=_auth_header(admin_a),
+        json={"medications": ["Klindamisin 300 mg", "Parasetamol 500 mg"]},
+    )
+    assert safe_rx.status_code == 200
+    assert safe_rx.json()["overall_safety_status"] == "SAFE"
+    assert len(safe_rx.json()["alerts"]) == 0
+
+    # C) Farklı klinik erişememeli (403)
+    forbidden = client.post(
+        f"/api/v1/ai/patients/{hasta_a_prof.id}/prescription-check",
+        headers=_auth_header(admin_b),
+        json={"medications": ["Parasetamol 500 mg"]},
+    )
+    assert forbidden.status_code == 403
+
+
+
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../core/network/api_client.dart';
 
@@ -19,6 +21,31 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   Map<String, dynamic>? _clinicalContext;
   final Set<String> _selectedSymptoms = {};
   final List<Map<String, dynamic>> _turns = [];
+
+  // Phase 24: Mobil AI Röntgen & Diş Fotoğrafı Çürük Tarayıcı State
+  bool _showRadiologyScanner = false;
+  bool _analyzingImage = false;
+  String _activeImageLayer = 'annotated'; // annotated | segmentation | heatmap | clahe
+  Map<String, dynamic>? _attachedAnalysis;
+
+  static const List<Map<String, String>> _radiologyPresets = [
+    {
+      'id': 'bitewing_molar_caries',
+      'label': '🦷 Bitewing Azı Çürüğü',
+    },
+    {
+      'id': 'panoramic_deep_pulpitis',
+      'label': '🔬 Derin Pulpa Riski (#36)',
+    },
+    {
+      'id': 'multi_caries_screening',
+      'label': '📊 Çoklu Çürük Taraması',
+    },
+    {
+      'id': 'intraoral_occlusal_caries',
+      'label': '📸 Renkli Ağız İçi Fotoğraf',
+    },
+  ];
 
   static const List<Map<String, String>> _preVisitChips = [
     {
@@ -88,6 +115,64 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
   }
 
+  Future<void> _runPresetRadiologyScan(String presetId) async {
+    if (_analyzingImage) return;
+    setState(() {
+      _analyzingImage = true;
+    });
+    try {
+      final res = await _apiClient.analyzePresetRadiograph(presetId);
+      if (mounted && res.data is Map<String, dynamic>) {
+        final payload = res.data as Map<String, dynamic>;
+        final analysis = payload['analysis'] as Map<String, dynamic>?;
+        if (analysis != null) {
+          setState(() {
+            _attachedAnalysis = analysis;
+            _activeImageLayer = 'annotated';
+          });
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('AI röntgen tarama servisine şu an ulaşılamadı.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _analyzingImage = false;
+        });
+      }
+    }
+  }
+
+  Uint8List? _decodeDataUrlBytes(String? dataUrl) {
+    if (dataUrl == null || !dataUrl.contains(',')) return null;
+    try {
+      final b64 = dataUrl.split(',').last;
+      return base64Decode(b64);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _resolveHighestSeverity(Map<String, dynamic>? analysis) {
+    if (analysis == null) return null;
+    final dets = (analysis['detections'] as List?) ?? const [];
+    for (final d in dets) {
+      if (d is Map && d['severity_code'] == 'D2_D3_DEEP_PULPAL') {
+        return 'D2_D3_DEEP_PULPAL';
+      }
+    }
+    if (dets.isNotEmpty && dets.first is Map) {
+      return dets.first['severity_code']?.toString();
+    }
+    return null;
+  }
+
   Future<void> _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty || _sending) return;
@@ -99,11 +184,21 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     });
 
     try {
+      final attachedCount = _mode == 'PRE_VISIT'
+          ? (_attachedAnalysis?['caries_count'] as int?)
+          : null;
+      final highestSev = _mode == 'PRE_VISIT'
+          ? _resolveHighestSeverity(_attachedAnalysis)
+          : null;
+
       final res = await _apiClient.askClinicalAssistant(
         mode: _mode,
         message: text,
         painScale: _painScale.round(),
-        selectedSymptoms: _mode == 'PRE_VISIT' ? _selectedSymptoms.toList() : const [],
+        selectedSymptoms:
+            _mode == 'PRE_VISIT' ? _selectedSymptoms.toList() : const [],
+        attachedCariesCount: attachedCount,
+        attachedHighestSeverity: highestSev,
       );
       if (mounted && res.data is Map<String, dynamic>) {
         final data = res.data as Map<String, dynamic>;
@@ -120,7 +215,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         setState(() {
           _turns.add({
             'sender': 'assistant',
-            'text': 'Klinik asistan servisine şu an ulaşılamadı. Lütfen bağlantınızı kontrol edin.',
+            'text':
+                'Klinik asistan servisine şu an ulaşılamadı. Lütfen bağlantınızı kontrol edin.',
           });
         });
       }
@@ -133,16 +229,196 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
   }
 
+  Widget _buildMobileRadiologyCard(ThemeData theme) {
+    final detections =
+        (_attachedAnalysis?['detections'] as List?) ?? const [];
+    String? activeDataUrl;
+    if (_attachedAnalysis != null) {
+      switch (_activeImageLayer) {
+        case 'segmentation':
+          activeDataUrl =
+              _attachedAnalysis!['segmentation_image_data_url']?.toString();
+          break;
+        case 'heatmap':
+          activeDataUrl =
+              _attachedAnalysis!['heatmap_image_data_url']?.toString();
+          break;
+        case 'clahe':
+          activeDataUrl =
+              _attachedAnalysis!['clahe_image_data_url']?.toString();
+          break;
+        default:
+          activeDataUrl =
+              _attachedAnalysis!['annotated_image_data_url']?.toString();
+      }
+    }
+    final imageBytes = _decodeDataUrlBytes(activeDataUrl);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B1120),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.lightBlueAccent.withAlpha(80)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Flexible(
+                child: Text(
+                  '🦷 AI Röntgen & Diş Çürük Tarayıcı (Watershed + CLAHE)',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _showRadiologyScanner = !_showRadiologyScanner;
+                  });
+                },
+                child: Text(
+                  _showRadiologyScanner ? 'Gizle' : 'Tarat',
+                  style: const TextStyle(color: Colors.lightBlueAccent),
+                ),
+              ),
+            ],
+          ),
+          if (_showRadiologyScanner) ...[
+            const Text(
+              'Örnek röntgen veya ağız içi fotoğraf seçerek çok katmanlı çürük analizini çalıştırın; bulgular triyaj skorunuza otomatik eklenir.',
+              style: TextStyle(color: Colors.white70, fontSize: 11),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _radiologyPresets.map((preset) {
+                return ActionChip(
+                  backgroundColor: const Color(0xFF1E293B),
+                  label: Text(
+                    preset['label']!,
+                    style: const TextStyle(color: Colors.white, fontSize: 11),
+                  ),
+                  onPressed: _analyzingImage
+                      ? null
+                      : () => _runPresetRadiologyScan(preset['id']!),
+                );
+              }).toList(),
+            ),
+            if (_analyzingImage) ...[
+              const SizedBox(height: 14),
+              const Center(
+                child: CircularProgressIndicator(color: Colors.lightBlueAccent),
+              ),
+            ],
+            if (!_analyzingImage && _attachedAnalysis != null) ...[
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _buildLayerChip('annotated', 'AI Kutular'),
+                    const SizedBox(width: 6),
+                    _buildLayerChip('segmentation', 'Kuron & Pulpa'),
+                    const SizedBox(width: 6),
+                    _buildLayerChip('heatmap', 'Isı Haritası'),
+                    const SizedBox(width: 6),
+                    _buildLayerChip('clahe', 'CLAHE'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (imageBytes != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    imageBytes,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Text(
+                _attachedAnalysis!['summary_tr']?.toString() ?? '',
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              ...detections.map((d) {
+                if (d is! Map) return const SizedBox.shrink();
+                final tooth = d['estimated_tooth_number'];
+                final icdas = d['icdas_label_tr'] ?? d['severity_label_tr'];
+                final pulp = d['pulp_proximity_percent'] ?? 0;
+                final conf = (((d['confidence'] ?? 0.8) as num) * 100).round();
+                return Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1E293B),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Diş #$tooth • $icdas\nPulpa Yakınlığı: %$pulp',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '%$conf Güven',
+                        style: const TextStyle(
+                          color: Colors.greenAccent,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLayerChip(String key, String label) {
+    final active = _activeImageLayer == key;
+    return ChoiceChip(
+      selected: active,
+      label: Text(label, style: const TextStyle(fontSize: 11)),
+      onSelected: (_) {
+        setState(() {
+          _activeImageLayer = key;
+        });
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final cariesList = (_clinicalContext?['active_caries_teeth'] as List?) ?? const [];
-    final recentProcs = (_clinicalContext?['recent_procedures'] as List?) ?? const [];
+    final cariesList =
+        (_clinicalContext?['active_caries_teeth'] as List?) ?? const [];
+    final recentProcs =
+        (_clinicalContext?['recent_procedures'] as List?) ?? const [];
     final allergy = _clinicalContext?['known_allergies'] as String?;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AI Klinik Asistan'),
+        title: const Text('AI Klinik Asistan & Radyoloji'),
         centerTitle: false,
       ),
       body: Column(
@@ -173,7 +449,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Odontogram bulgularınız, son işlemleriniz ve alerji kaydınızla kişiselleştirilmiş triyaj ve bakım asistanı.',
+                        'Odontogram bulgularınız, son işlemleriniz ve alerji kaydınızla kişiselleştirilmiş triyaj ve çürük tarama asistanı.',
                         style: TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                       if (_clinicalContext != null) ...[
@@ -229,12 +505,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 ),
                 const SizedBox(height: 12),
 
+                if (_mode == 'PRE_VISIT') _buildMobileRadiologyCard(theme),
+
                 // VAS Ağrı Şiddeti
                 Row(
                   children: [
                     Text(
                       'Ağrı Şiddeti (VAS): ${_painScale.round()}/10',
-                      style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.bold),
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     Expanded(
                       child: Slider(
@@ -259,7 +538,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           final selected = _selectedSymptoms.contains(key);
                           return FilterChip(
                             selected: selected,
-                            label: Text(chip['label']!, style: const TextStyle(fontSize: 12)),
+                            label: Text(chip['label']!,
+                                style: const TextStyle(fontSize: 12)),
                             onSelected: (val) {
                               setState(() {
                                 if (val) {
@@ -276,7 +556,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         }).toList()
                       : _postVisitChips.map((chip) {
                           return ActionChip(
-                            label: Text(chip['label']!, style: const TextStyle(fontSize: 12)),
+                            label: Text(chip['label']!,
+                                style: const TextStyle(fontSize: 12)),
                             onPressed: () {
                               setState(() {
                                 _messageController.text = chip['prompt']!;
@@ -295,22 +576,26 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       alignment: Alignment.centerRight,
                       child: Container(
                         margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 10),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.primary,
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Text(
                           turn['text'] as String,
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 13),
                         ),
                       ),
                     );
                   }
 
                   final meta = turn['meta'] as Map<String, dynamic>?;
-                  final checklist = (meta?['action_checklist'] as List?) ?? const [];
-                  final redFlags = (meta?['red_flag_alerts'] as List?) ?? const [];
+                  final checklist =
+                      (meta?['action_checklist'] as List?) ?? const [];
+                  final redFlags =
+                      (meta?['red_flag_alerts'] as List?) ?? const [];
 
                   return Card(
                     margin: const EdgeInsets.only(bottom: 14),
@@ -325,7 +610,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    meta['triage_badge_tr']?.toString() ?? 'Klinik Değerlendirme',
+                                    meta['triage_badge_tr']?.toString() ??
+                                        'Klinik Değerlendirme',
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 12,
@@ -418,7 +704,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         ? const SizedBox(
                             width: 16,
                             height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
                           )
                         : const Icon(Icons.send, size: 18),
                     label: const Text('Sor'),
@@ -442,7 +729,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
       ),
       child: Text(
         label,
-        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+        style:
+            TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
       ),
     );
   }
