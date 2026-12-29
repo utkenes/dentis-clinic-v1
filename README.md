@@ -1,5 +1,16 @@
 # 🦷 Dentis Clinic — Kapalı Döngü AI Diş Çürük Tespiti (Watershed + Gabor + CLAHE), Farmakoloji Güvenlik Kalkanı ve Klinik Triyaj Destekli Dental SaaS Platformu
 
+![FastAPI](https://img.shields.io/badge/Backend-FastAPI%20%7C%20SQLAlchemy%202-009688?logo=fastapi&logoColor=white)
+![React 18](https://img.shields.io/badge/Web-React%2018%20%7C%20TypeScript-0284C7?logo=react&logoColor=white)
+![OpenCV AI](https://img.shields.io/badge/Medical%20Vision-Watershed%20%2B%20Gabor%20%2B%20CLAHE-7C3AED)
+![Benchmark](https://img.shields.io/badge/Caries%20F1--Score-90.9%25%20%7C%20Precision%20100%25-10B981)
+![Flutter](https://img.shields.io/badge/Mobile-Flutter%203-02569B?logo=flutter&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-13%20Pytest%20%2B%2060%20Vitest%20PASS-16A34A)
+
+<p align="center">
+  <img src="./docs/assets/dentis_clinic_showcase.png" alt="Dentis Clinic Gerçek Uygulama Ekran Görüntüleri" width="100%" />
+</p>
+
 **Dentis Clinic**, diş klinikleri için uçtan uca geliştirilmiş; **FastAPI (Python)**, **PostgreSQL + SQLAlchemy 2 + Alembic (`17` Migration)**, **React 18 + TypeScript (Doktor / Klinik Yönetimi / Hasta Portalı)** ve **Flutter (Material 3 Mobil Hasta Uygulaması)** katmanlarından oluşan çok kiracılı (*multi-tenant*) klinik yönetim ve yapay zekâ destekli teşhis platformudur.
 
 Platform; 19 fazlık kurumsal klinik altyapısının (FDI Odontogram, Tedavi Planlama, Doktor Koltuk Başı *Chairside* Çalışma Alanı, Reçete, Onam, Sterilizasyon, Stok, Laboratuvar, SaaS Abonelik ve Güvenlik Sertleştirmesi) üzerine **Phase 20–25 Kapalı Döngü Medikal Yapay Zekâ Paketi** entegre edilerek tamamlanmıştır:
